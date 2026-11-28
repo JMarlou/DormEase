@@ -1,3 +1,5 @@
+import 'package:dormease/features/inquiries/inquiries_screen.dart';
+import 'package:dormease/providers/inquiry_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:dormease/core/constants/app_colors.dart';
@@ -62,13 +64,16 @@ class _HomeScreenState extends State<HomeScreen> {
         0 => _buildHome(),
         1 => const _ComingSoon(title: 'Explore'),
         2 => const _ComingSoon(title: 'Saved'),
-        3 => const _ComingSoon(title: 'Inquiries'),
+                3 => const InquiriesScreen(),
         _ => const _ComingSoon(title: 'Profile'),
       },
-      bottomNavigationBar: DormEaseBottomNav(
-        currentIndex: _tab,
-        onTap: (i) => setState(() => _tab = i),
-        inquiriesBadge: 2,
+      bottomNavigationBar: ListenableBuilder(
+        listenable: inquiryProvider,
+        builder: (context, _) => DormEaseBottomNav(
+          currentIndex: _tab,
+          onTap: (i) => setState(() => _tab = i),
+          inquiriesBadge: inquiryProvider.unreadCount,
+        ),
       ),
     );
   }
