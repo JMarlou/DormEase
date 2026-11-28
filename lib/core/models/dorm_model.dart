@@ -14,6 +14,8 @@ class Dorm {
     this.roomsLeft = 0,
     this.amenities = const [],
     this.imageAsset,
+    this.ownerName = 'Ms. Lorna Reyes',
+    this.ownerPhone = '0917 123 4567',
   });
 
   final String id;
@@ -38,6 +40,9 @@ class Dorm {
   /// e.g. 'assets/images/mabini_house.jpg' (placeholder shown if missing)
   final String? imageAsset;
 
+  final String ownerName;
+  final String ownerPhone;
+
   /// Walking time at about 80 m/min.
   int get walkMinutes => (distanceM / 80).ceil();
 }
@@ -56,6 +61,8 @@ const List<Dorm> sampleDorms = [
     status: DormStatus.available,
     amenities: ['wifi', 'ac', 'bath'],
     imageAsset: 'assets/images/mabini_house.jpg',
+    ownerName: 'Ms. Lorna Reyes',
+    ownerPhone: '0917 123 4567',
   ),
   Dorm(
     id: 'd2',
@@ -70,6 +77,8 @@ const List<Dorm> sampleDorms = [
     roomsLeft: 2,
     amenities: ['wifi', 'laundry', 'security'],
     imageAsset: 'assets/images/sampaguita_dorm.jpg',
+    ownerName: 'Mr. Santos',
+    ownerPhone: '0918 222 3344',
   ),
   Dorm(
     id: 'd3',
@@ -83,6 +92,8 @@ const List<Dorm> sampleDorms = [
     status: DormStatus.available,
     amenities: ['wifi', 'ac', 'bath', 'kitchen'],
     imageAsset: 'assets/images/rizal_boarding_house.jpg',
+    ownerName: 'Mr. Ramon Cruz',
+    ownerPhone: '0919 333 4455',
   ),
   Dorm(
     id: 'd4',
@@ -96,6 +107,8 @@ const List<Dorm> sampleDorms = [
     status: DormStatus.available,
     amenities: ['wifi', 'laundry', 'security'],
     imageAsset: 'assets/images/gch_dormitory.jpg',
+    ownerName: 'Mr. Dela Cruz',
+    ownerPhone: '0920 444 5566',
   ),
   Dorm(
     id: 'd5',
@@ -110,6 +123,8 @@ const List<Dorm> sampleDorms = [
     roomsLeft: 1,
     amenities: ['wifi', 'ac', 'bath'],
     imageAsset: 'assets/images/maple_residence.jpg',
+    ownerName: 'Ms. Tan',
+    ownerPhone: '0921 555 6677',
   ),
   Dorm(
     id: 'd6',
@@ -123,5 +138,7 @@ const List<Dorm> sampleDorms = [
     status: DormStatus.available,
     amenities: ['wifi', 'kitchen'],
     imageAsset: 'assets/images/dela_cruz_bedspace.jpg',
+    ownerName: 'Aling Rosa',
+    ownerPhone: '0922 666 7788',
   ),
 ];
