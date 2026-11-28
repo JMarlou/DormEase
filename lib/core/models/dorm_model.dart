@@ -1,0 +1,127 @@
+enum DormStatus { available, almostFull, fullyOccupied }
+
+class Dorm {
+  const Dorm({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.roomType,
+    required this.price,
+    required this.rating,
+    required this.reviewCount,
+    required this.distanceM,
+    required this.status,
+    this.roomsLeft = 0,
+    this.amenities = const [],
+    this.imageAsset,
+  });
+
+  final String id;
+  final String name;
+
+  /// 'Dormitory' or 'Boarding House'
+  final String category;
+
+  /// 'Single', 'Shared' or 'Bedspace'
+  final String roomType;
+
+  final int price; // per month, in pesos
+  final double rating;
+  final int reviewCount;
+  final int distanceM; // meters from campus
+  final DormStatus status;
+  final int roomsLeft;
+
+  /// keys: wifi, ac, bath, laundry, security, kitchen
+  final List<String> amenities;
+
+  /// e.g. 'assets/images/mabini_house.jpg' (placeholder shown if missing)
+  final String? imageAsset;
+
+  /// Walking time at about 80 m/min.
+  int get walkMinutes => (distanceM / 80).ceil();
+}
+
+/// TEMPORARY sample data. Replace with Firebase/Supabase later.
+const List<Dorm> sampleDorms = [
+  Dorm(
+    id: 'd1',
+    name: 'Mabini House',
+    category: 'Boarding House',
+    roomType: 'Shared',
+    price: 3500,
+    rating: 4.6,
+    reviewCount: 23,
+    distanceM: 450,
+    status: DormStatus.available,
+    amenities: ['wifi', 'ac', 'bath'],
+    imageAsset: 'assets/images/mabini_house.jpg',
+  ),
+  Dorm(
+    id: 'd2',
+    name: 'Sampaguita Dorm',
+    category: 'Dormitory',
+    roomType: 'Bedspace',
+    price: 3000,
+    rating: 4.5,
+    reviewCount: 18,
+    distanceM: 600,
+    status: DormStatus.almostFull,
+    roomsLeft: 2,
+    amenities: ['wifi', 'laundry', 'security'],
+    imageAsset: 'assets/images/sampaguita_dorm.jpg',
+  ),
+  Dorm(
+    id: 'd3',
+    name: 'Rizal Boarding House',
+    category: 'Boarding House',
+    roomType: 'Single',
+    price: 4000,
+    rating: 4.4,
+    reviewCount: 12,
+    distanceM: 730,
+    status: DormStatus.available,
+    amenities: ['wifi', 'ac', 'bath', 'kitchen'],
+    imageAsset: 'assets/images/rizal_boarding_house.jpg',
+  ),
+  Dorm(
+    id: 'd4',
+    name: 'GCH Dormitory',
+    category: 'Dormitory',
+    roomType: 'Shared',
+    price: 3000,
+    rating: 4.7,
+    reviewCount: 120,
+    distanceM: 300,
+    status: DormStatus.available,
+    amenities: ['wifi', 'laundry', 'security'],
+    imageAsset: 'assets/images/gch_dormitory.jpg',
+  ),
+  Dorm(
+    id: 'd5',
+    name: 'Maple Residence',
+    category: 'Dormitory',
+    roomType: 'Single',
+    price: 3800,
+    rating: 4.6,
+    reviewCount: 56,
+    distanceM: 520,
+    status: DormStatus.almostFull,
+    roomsLeft: 1,
+    amenities: ['wifi', 'ac', 'bath'],
+    imageAsset: 'assets/images/maple_residence.jpg',
+  ),
+  Dorm(
+    id: 'd6',
+    name: 'Dela Cruz Bedspace',
+    category: 'Boarding House',
+    roomType: 'Bedspace',
+    price: 1800,
+    rating: 4.2,
+    reviewCount: 9,
+    distanceM: 880,
+    status: DormStatus.available,
+    amenities: ['wifi', 'kitchen'],
+    imageAsset: 'assets/images/dela_cruz_bedspace.jpg',
+  ),
+];
