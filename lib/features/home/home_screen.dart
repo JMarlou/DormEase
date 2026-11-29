@@ -1,7 +1,7 @@
 import 'package:dormease/features/inquiries/inquiries_screen.dart';
 import 'package:dormease/providers/inquiry_provider.dart';
 import 'package:material_ui/material_ui.dart';
-
+import 'package:dormease/features/widgets/dormease_logo.dart';
 import 'package:dormease/core/constants/app_colors.dart';
 import 'package:dormease/core/constants/app_text.dart';
 import 'package:dormease/core/models/dorm_model.dart';
@@ -184,20 +184,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Row(
                 children: [
-                  // TODO: replace with the real DormEase logo asset.
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppColors.green900,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.location_on_rounded,
-                        color: Colors.white, size: 20),
-                  ),
-                  const SizedBox(width: 10),
-                  Text('DormEase',
-                      style: AppText.cardTitle.copyWith(fontSize: 20)),
+                  const DormEaseLogo(height: 34),
                   const Spacer(),
                   ListenableBuilder(
                     listenable: notificationProvider,
