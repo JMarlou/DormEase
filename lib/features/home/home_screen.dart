@@ -1,12 +1,15 @@
 import 'package:dormease/features/inquiries/inquiries_screen.dart';
 import 'package:dormease/providers/inquiry_provider.dart';
 import 'package:material_ui/material_ui.dart';
-
+import 'package:dormease/features/widgets/dormease_logo.dart';
 import 'package:dormease/core/constants/app_colors.dart';
 import 'package:dormease/core/constants/app_text.dart';
 import 'package:dormease/core/models/dorm_model.dart';
 import 'package:dormease/features/widgets/bottom_nav_bar.dart';
 import 'package:dormease/features/widgets/dorm_card.dart';
+import 'package:dormease/core/models/notification_model.dart';
+import 'package:dormease/features/notifications/notifications_screen.dart';
+import 'package:dormease/providers/notification_provider.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -55,6 +58,15 @@ class _HomeScreenState extends State<HomeScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text('$what is coming soon')));
+  }
+
+    void _openNotifications() {
+    openNotifications(
+      context,
+      onOpen: (category) => setState(
+        () => _tab = category == NotificationCategory.listings ? 1 : 3,
+      ),
+    );
   }
 
   @override
@@ -172,24 +184,14 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Row(
                 children: [
-                  // TODO: replace with the real DormEase logo asset.
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppColors.green900,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.location_on_rounded,
-                        color: Colors.white, size: 20),
-                  ),
-                  const SizedBox(width: 10),
-                  Text('DormEase',
-                      style: AppText.cardTitle.copyWith(fontSize: 20)),
+                  const DormEaseLogo(height: 34),
                   const Spacer(),
-                  _BellButton(
-                    count: 3,
-                    onTap: () => _soon('Notifications'),
+                  ListenableBuilder(
+                    listenable: notificationProvider,
+                    builder: (context, _) => _BellButton(
+                      count: notificationProvider.unreadCount,
+                      onTap: _openNotifications,
+                    ),
                   ),
                 ],
               ),

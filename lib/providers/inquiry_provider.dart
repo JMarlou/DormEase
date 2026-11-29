@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:dormease/core/models/dorm_model.dart';
 import 'package:dormease/core/models/inquiry_model.dart';
 import 'package:dormease/core/models/visit_request_model.dart';
+import 'package:dormease/core/models/notification_model.dart';
+import 'package:dormease/providers/notification_provider.dart';
 
 /// In-memory store with sample data (no packages needed).
 /// TODO: replace with Firebase/Supabase + Provider/Riverpod later.
@@ -32,6 +34,14 @@ class InquiryProvider extends ChangeNotifier {
       createdAt: now,
     );
     _inquiries.insert(0, inquiry);
+
+        notificationProvider.add(
+      type: NotificationType.inquirySent,
+      title: 'Your inquiry was sent',
+      body: '${dorm.name} · $subject',
+    );
+
+
     notifyListeners();
     return inquiry;
   }
@@ -66,6 +76,13 @@ class InquiryProvider extends ChangeNotifier {
     inquiry.repliedAt = DateTime.now();
     inquiry.isRead = false;
     notifyListeners();
+
+        notificationProvider.add(
+      type: NotificationType.inquiryReply,
+      title: '${inquiry.ownerName} replied to your inquiry',
+      body: inquiry.dorm.name,
+    );
+
   }
 
   void _seed() {

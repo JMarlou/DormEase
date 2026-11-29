@@ -1,3 +1,4 @@
+import 'package:dormease/features/notifications/notifications_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:dormease/core/constants/app_colors.dart';
@@ -168,7 +169,7 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
                   const SizedBox(width: 8),
                   _RoundIconButton(
                     icon: Icons.notifications_none_rounded,
-                    onTap: () => _soon('Notifications'),
+                    onTap: () => openNotifications(context),
                   ),
                 ],
               ),
