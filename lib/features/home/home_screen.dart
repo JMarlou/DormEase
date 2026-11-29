@@ -7,6 +7,9 @@ import 'package:dormease/core/constants/app_text.dart';
 import 'package:dormease/core/models/dorm_model.dart';
 import 'package:dormease/features/widgets/bottom_nav_bar.dart';
 import 'package:dormease/features/widgets/dorm_card.dart';
+import 'package:dormease/core/models/notification_model.dart';
+import 'package:dormease/features/notifications/notifications_screen.dart';
+import 'package:dormease/providers/notification_provider.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -55,6 +58,15 @@ class _HomeScreenState extends State<HomeScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text('$what is coming soon')));
+  }
+
+    void _openNotifications() {
+    openNotifications(
+      context,
+      onOpen: (category) => setState(
+        () => _tab = category == NotificationCategory.listings ? 1 : 3,
+      ),
+    );
   }
 
   @override
@@ -187,9 +199,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   Text('DormEase',
                       style: AppText.cardTitle.copyWith(fontSize: 20)),
                   const Spacer(),
-                  _BellButton(
-                    count: 3,
-                    onTap: () => _soon('Notifications'),
+                  ListenableBuilder(
+                    listenable: notificationProvider,
+                    builder: (context, _) => _BellButton(
+                      count: notificationProvider.unreadCount,
+                      onTap: _openNotifications,
+                    ),
                   ),
                 ],
               ),
