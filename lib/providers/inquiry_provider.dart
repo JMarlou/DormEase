@@ -6,8 +6,7 @@ import 'package:dormease/core/models/visit_request_model.dart';
 import 'package:dormease/core/models/notification_model.dart';
 import 'package:dormease/providers/notification_provider.dart';
 
-/// In-memory store with sample data (no packages needed).
-/// TODO: replace with Firebase/Supabase + Provider/Riverpod later.
+
 class InquiryProvider extends ChangeNotifier {
   InquiryProvider() {
     _seed();

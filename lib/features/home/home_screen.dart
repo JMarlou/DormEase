@@ -184,7 +184,23 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Row(
                 children: [
+
                   const DormEaseLogo(height: 34),
+
+                  Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.green900,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.location_on_rounded,
+                        color: Colors.white, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  Text('DormEase',
+                      style: AppText.cardTitle.copyWith(fontSize: 20)),
+
                   const Spacer(),
                   ListenableBuilder(
                     listenable: notificationProvider,

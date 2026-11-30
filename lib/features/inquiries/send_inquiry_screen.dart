@@ -35,7 +35,6 @@ class _SendInquiryScreenState extends State<SendInquiryScreen> {
   @override
   void initState() {
     super.initState();
-    // TODO: use the logged-in student's email.
     _emailController = TextEditingController(text: 'niela@student.edu.ph')
       ..addListener(_refresh);
     _messageController = TextEditingController(text: _starters[_subject])
@@ -71,7 +70,6 @@ class _SendInquiryScreenState extends State<SendInquiryScreen> {
   Future<void> _send() async {
     FocusScope.of(context).unfocus();
     setState(() => _sending = true);
-    // TODO: replace with a real API call (Firebase / Supabase).
     await Future<void>.delayed(const Duration(milliseconds: 700));
     inquiryProvider.add(
       dorm: widget.dorm,

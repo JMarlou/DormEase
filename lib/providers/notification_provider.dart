@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:dormease/core/models/notification_model.dart';
 
 /// In-memory store with sample data.
-/// TODO: replace with Firebase Cloud Messaging / Supabase later.
+
 class NotificationProvider extends ChangeNotifier {
   NotificationProvider() {
     _seed();

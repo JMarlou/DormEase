@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:dormease/core/theme/app_theme.dart';
-import 'package:dormease/features/home/home_screen.dart';
+import 'package:dormease/features/auth/splash_screen.dart';
 
 class DormEaseApp extends StatelessWidget {
   const DormEaseApp({super.key});
@@ -12,7 +12,7 @@ class DormEaseApp extends StatelessWidget {
       title: 'DormEase',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      home: const HomeScreen(),
+      home: const SplashScreen(),
     );
   }
 }
