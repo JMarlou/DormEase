@@ -27,3 +27,4 @@ google-services.json
 .DS_Store
 Thumbs.db
 .fake
+supabase_config.json
