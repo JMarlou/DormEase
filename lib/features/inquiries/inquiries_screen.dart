@@ -1,6 +1,7 @@
 import 'package:dormease/features/notifications/notifications_screen.dart';
 import 'package:material_ui/material_ui.dart';
-
+import 'package:dormease/features/visits/visit_status_screen.dart';
+import 'package:dormease/providers/visit_provider.dart';
 import 'package:dormease/core/constants/app_colors.dart';
 import 'package:dormease/core/constants/app_text.dart';
 import 'package:dormease/core/models/dorm_model.dart';
@@ -13,6 +14,7 @@ import 'package:dormease/features/widgets/confirm_dialog.dart';
 import 'package:dormease/features/widgets/dorm_card.dart';
 import 'package:dormease/features/widgets/status_chip.dart';
 import 'package:dormease/providers/inquiry_provider.dart';
+import 'package:dormease/providers/dorm_provider.dart';
 
 /// Inquiries tab (body only, the bottom nav lives in HomeScreen).
 class InquiriesScreen extends StatefulWidget {
@@ -28,6 +30,14 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
   int _segment = 0; // 0 = Inquiries, 1 = Visits
   int _filter = 0;
 
+    @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => visitProvider.load());
+  }
+
+
+
   void _soon(String what) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -35,6 +45,8 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
   }
 
   Future<void> _pickDorm() async {
+        await dormProvider.load();
+    if (!mounted) return;
     final dorm = await showModalBottomSheet<Dorm>(
       context: context,
       backgroundColor: Colors.white,
@@ -61,7 +73,7 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
               child: ListView(
                 shrinkWrap: true,
                 children: [
-                  for (final d in sampleDorms)
+                                    for (final d in dormProvider.dorms)
                     ListTile(
                       contentPadding: const EdgeInsets.symmetric(
                           horizontal: 20, vertical: 2),
@@ -96,7 +108,7 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
       confirmLabel: 'Cancel request',
       cancelLabel: 'Keep request',
     );
-    if (ok) inquiryProvider.cancelVisit(visit.id);
+        if (ok) await visitProvider.cancel(visit.id);
   }
 
   List<Inquiry> _applyFilter(List<Inquiry> all) {
@@ -111,7 +123,7 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: inquiryProvider,
+            listenable: Listenable.merge([inquiryProvider, visitProvider]),
       builder: (context, _) {
         return Column(
           children: [
@@ -266,7 +278,7 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
 
   // ---------- Visits list ----------
   Widget _buildVisitList() {
-    final all = inquiryProvider.visits;
+        final all = visitProvider.visits;
     final upcoming = all.where((v) => v.isUpcoming).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
     final past = all.where((v) => !v.isUpcoming).toList()
@@ -274,10 +286,17 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
 
     Widget card(VisitRequest v) => Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: _VisitCard(
-            visit: v,
-            onDirections: () => _soon('Directions'),
-            onCancel: () => _cancelVisit(v),
+          child: GestureDetector(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => VisitStatusScreen(visit: v),
+              ),
+            ),
+            child: _VisitCard(
+              visit: v,
+              onDirections: () => _soon('Directions'),
+              onCancel: () => _cancelVisit(v),
+            ),
           ),
         );
 
