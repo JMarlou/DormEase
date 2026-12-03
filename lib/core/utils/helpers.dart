@@ -32,3 +32,14 @@ String formatLongDate(DateTime d) =>
 
 /// NOV
 String monthShort(DateTime d) => _months[d.month - 1].toUpperCase();
+
+String _clock(DateTime t) {
+  final hour = t.hour % 12 == 0 ? 12 : t.hour % 12;
+  final minute = t.minute.toString().padLeft(2, '0');
+  final period = t.hour < 12 ? 'AM' : 'PM';
+  return '$hour:$minute $period';
+}
+
+/// 10:00 AM – 11:00 AM (a one-hour slot starting at [start])
+String formatTimeSlot(DateTime start) =>
+    '${_clock(start)} – ${_clock(start.add(const Duration(hours: 1)))}';

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-
+import 'package:dormease/features/visits/book_visit_screen.dart';
 import 'package:dormease/core/constants/app_colors.dart';
 import 'package:dormease/core/constants/app_text.dart';
 import 'package:dormease/core/models/inquiry_model.dart';
@@ -274,8 +274,12 @@ class InquiryDetailScreen extends StatelessWidget {
                         const SizedBox(width: 10),
                         Expanded(
                           child: FilledButton(
-                            onPressed: () =>
-                                _snack(context, 'Book a Visit is coming soon'),
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    BookVisitScreen(dorm: inquiry.dorm),
+                              ),
+                            ),
                             style: FilledButton.styleFrom(
                               backgroundColor: AppColors.green900,
                               minimumSize: const Size.fromHeight(46),
