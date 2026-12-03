@@ -1,14 +1,18 @@
-import 'package:dormease/features/inquiries/inquiries_screen.dart';
-import 'package:dormease/providers/inquiry_provider.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:dormease/features/widgets/dormease_logo.dart';
+
 import 'package:dormease/core/constants/app_colors.dart';
 import 'package:dormease/core/constants/app_text.dart';
 import 'package:dormease/core/models/dorm_model.dart';
+import 'package:dormease/core/models/notification_model.dart';
+import 'package:dormease/features/favorites/saved_screen.dart';
+import 'package:dormease/features/inquiries/inquiries_screen.dart';
+import 'package:dormease/features/notifications/notifications_screen.dart';
 import 'package:dormease/features/widgets/bottom_nav_bar.dart';
 import 'package:dormease/features/widgets/dorm_card.dart';
-import 'package:dormease/core/models/notification_model.dart';
-import 'package:dormease/features/notifications/notifications_screen.dart';
+import 'package:dormease/features/widgets/dormease_logo.dart';
+import 'package:dormease/providers/dorm_provider.dart';
+import 'package:dormease/providers/favorite_provider.dart';
+import 'package:dormease/providers/inquiry_provider.dart';
 import 'package:dormease/providers/notification_provider.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -32,11 +36,20 @@ class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
   int _category = 0;
   int? _budget;
-  final Set<String> _favorites = {};
+
+  @override
+  void initState() {
+    super.initState();
+    // Load after the first frame so listeners are not notified during build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      dormProvider.load();
+      favoriteProvider.load();
+    });
+  }
 
   List<Dorm> get _filtered {
     final cat = _categories[_category];
-    return sampleDorms.where((d) {
+    return dormProvider.dorms.where((d) {
       final okCategory = cat == 'All' || d.category == cat || d.roomType == cat;
       final okBudget = switch (_budget) {
         null => true,
@@ -48,19 +61,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }).toList();
   }
 
-  void _toggleFavorite(String id) {
-    setState(() {
-      if (!_favorites.remove(id)) _favorites.add(id);
-    });
-  }
-
   void _soon(String what) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text('$what is coming soon')));
   }
 
-    void _openNotifications() {
+  void _openNotifications() {
     openNotifications(
       context,
       onOpen: (category) => setState(
@@ -73,10 +80,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: switch (_tab) {
-        0 => _buildHome(),
+        0 => ListenableBuilder(
+            listenable: Listenable.merge([dormProvider, favoriteProvider]),
+            builder: (context, _) => _buildHome(),
+          ),
         1 => const _ComingSoon(title: 'Explore'),
-        2 => const _ComingSoon(title: 'Saved'),
-                3 => const InquiriesScreen(),
+        2 => const SavedScreen(),
+        3 => const InquiriesScreen(),
         _ => const _ComingSoon(title: 'Profile'),
       },
       bottomNavigationBar: ListenableBuilder(
@@ -98,8 +108,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return RefreshIndicator(
       color: AppColors.green900,
-      onRefresh: () =>
-          Future<void>.delayed(const Duration(milliseconds: 800)),
+      onRefresh: () async {
+        await Future.wait([dormProvider.load(), favoriteProvider.load()]);
+      },
       child: ListView(
         padding: EdgeInsets.zero,
         children: [
@@ -115,7 +126,12 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 20),
           _buildBudgetChips(),
           const SizedBox(height: 24),
-          if (dorms.isEmpty)
+          if (dormProvider.isLoading && dormProvider.dorms.isEmpty)
+            _buildLoading()
+          else if (dormProvider.errorMessage != null &&
+              dormProvider.dorms.isEmpty)
+            _buildError()
+          else if (dorms.isEmpty)
             _buildEmptyState()
           else ...[
             _SectionHeader(
@@ -133,8 +149,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 separatorBuilder: (_, _) => const SizedBox(width: 12),
                 itemBuilder: (context, i) => FeaturedDormCard(
                   dorm: popular[i],
-                  isFavorite: _favorites.contains(popular[i].id),
-                  onFavorite: () => _toggleFavorite(popular[i].id),
+                  isFavorite: favoriteProvider.isFavorite(popular[i].id),
+                  onFavorite: () => favoriteProvider.toggle(popular[i]),
                   onTap: () => _soon('Dorm details'),
                 ),
               ),
@@ -153,8 +169,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                 child: DormCard(
                   dorm: d,
-                  isFavorite: _favorites.contains(d.id),
-                  onFavorite: () => _toggleFavorite(d.id),
+                  isFavorite: favoriteProvider.isFavorite(d.id),
+                  onFavorite: () => favoriteProvider.toggle(d),
                   onTap: () => _soon('Dorm details'),
                 ),
               ),
@@ -184,23 +200,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Row(
                 children: [
-
                   const DormEaseLogo(height: 34),
-
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppColors.green900,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.location_on_rounded,
-                        color: Colors.white, size: 20),
-                  ),
-                  const SizedBox(width: 10),
-                  Text('DormEase',
-                      style: AppText.cardTitle.copyWith(fontSize: 20)),
-
                   const Spacer(),
                   ListenableBuilder(
                     listenable: notificationProvider,
@@ -296,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ---------- Upcoming visit (show only if the student has one) ----------
+  // ---------- Upcoming visit (sample card for now) ----------
   Widget _buildVisitCard() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -540,6 +540,50 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  // ---------- Loading skeleton ----------
+  Widget _buildLoading() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        children: [
+          for (var i = 0; i < 3; i++)
+            Container(
+              height: 104,
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(
+                color: AppColors.green100.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- Error state ----------
+  Widget _buildError() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+      child: Column(
+        children: [
+          const Icon(Icons.cloud_off_rounded,
+              size: 56, color: AppColors.green500),
+          const SizedBox(height: 12),
+          const Text('Could not load dorms',
+              style: AppText.cardTitle, textAlign: TextAlign.center),
+          const SizedBox(height: 4),
+          const Text('Check your internet connection and try again.',
+              style: AppText.bodyText, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          OutlinedButton(
+            onPressed: dormProvider.load,
+            child: const Text('Try again'),
+          ),
+        ],
       ),
     );
   }
