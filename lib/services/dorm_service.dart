@@ -36,6 +36,18 @@ class DormService {
     return row == null ? null : _fromRow(row);
   }
 
+    /// Used by Saved. Returns the dorms for the given ids (any order).
+  Future<List<Dorm>> fetchByIds(List<String> ids) async {
+    if (ids.isEmpty) return [];
+    if (!SupabaseConfig.isConfigured) {
+      return sampleDorms.where((d) => ids.contains(d.id)).toList();
+    }
+
+    final rows =
+        await _client.from('dorm_listings').select().inFilter('id', ids);
+    return rows.map(_fromRow).toList();
+  }
+
   Dorm _fromRow(Map<String, dynamic> m) => Dorm(
         id: m['id'].toString(),
         name: (m['name'] as String?) ?? 'Dorm',
