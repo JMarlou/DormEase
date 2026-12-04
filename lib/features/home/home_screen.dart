@@ -31,7 +31,11 @@ class _HomeScreenState extends State<HomeScreen> {
     'Shared',
     'Single',
   ];
-  static const _budgets = ['Under ₱2,000', '₱2,000 – ₱3,500', '₱3,500+'];
+  static const _budgets = [
+    'Under ₱2,000',
+    '₱2,000 – ₱3,500',
+    '₱3,500+',
+  ];
 
   int _tab = 0;
   int _category = 0;
@@ -40,7 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    // Load after the first frame so listeners are not notified during build.
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       dormProvider.load();
       favoriteProvider.load();
@@ -49,17 +53,27 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<Dorm> get _filtered {
     final cat = _categories[_category];
+
     return dormProvider.dorms.where((d) {
-      final okCategory = cat == 'All' || d.category == cat || d.roomType == cat;
-      final okBudget = switch (_budget) {
-        null => true,
-        0 => d.price < 2000,
-        1 => d.price >= 2000 && d.price <= 3500,
-        _ => d.price > 3500,
-      };
+      final okCategory = cat == 'All' ||
+          d.category == cat ||
+          d.rooms.any((room) => room.roomType == cat);
+
+      final okBudget = _budget == null ||
+          d.rooms.any((room) {
+            final price = room.monthlyPrice;
+
+            return switch (_budget) {
+              0 => price < 2000,
+              1 => price >= 2000 && price <= 3500,
+              _ => price > 3500,
+            };
+          });
+
       return okCategory && okBudget;
     }).toList();
   }
+
 
   void _soon(String what) {
     ScaffoldMessenger.of(context)
@@ -75,7 +89,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -109,7 +122,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return RefreshIndicator(
       color: AppColors.green900,
       onRefresh: () async {
-        await Future.wait([dormProvider.load(), favoriteProvider.load()]);
+        await Future.wait([
+          dormProvider.load(),
+          favoriteProvider.load(),
+        ]);
       },
       child: ListView(
         padding: EdgeInsets.zero,
@@ -141,7 +157,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 12),
             SizedBox(
-              height: 284,
+              height: 300,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),

@@ -8,8 +8,7 @@ import 'package:dormease/core/config/supabase_config.dart';
 const _testEmail = String.fromEnvironment('TEST_EMAIL');
 const _testPassword = String.fromEnvironment('TEST_PASSWORD');
 
-/// Table used for the debug connection check. Change it if the group
-/// agrees on a different table name.
+/// Table used for the debug connection check.
 const _healthCheckTable = 'dormitories';
 
 Future<void> main() async {
@@ -44,12 +43,16 @@ Future<void> _checkConnection() async {
   }
 }
 
-/// Debug only: sign in the shared test user until real login is merged.
+/// Debug only: signs in the shared test user if TEST_EMAIL is supplied.
 Future<void> _signInTestUser() async {
   final auth = Supabase.instance.client.auth;
   if (auth.currentUser != null || _testEmail.isEmpty) return;
+
   try {
-    await auth.signInWithPassword(email: _testEmail, password: _testPassword);
+    await auth.signInWithPassword(
+      email: _testEmail,
+      password: _testPassword,
+    );
   } catch (error) {
     debugPrint('Test login failed: $error');
   }
