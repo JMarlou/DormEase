@@ -30,3 +30,5 @@ Thumbs.db
 
 # Local Supabase credentials
 supabase_config.json
+
+env.json
