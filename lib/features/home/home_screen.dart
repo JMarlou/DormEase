@@ -40,10 +40,11 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    // Load after the first frame so listeners are not notified during build.
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       dormProvider.load();
       favoriteProvider.load();
+      notificationProvider.load();
     });
   }
 
@@ -71,7 +72,13 @@ class _HomeScreenState extends State<HomeScreen> {
     openNotifications(
       context,
       onOpen: (category) => setState(
-        () => _tab = category == NotificationCategory.listings ? 1 : 3,
+        () => _tab = switch (category) {
+          NotificationCategory.listings => 1,
+          NotificationCategory.inquiries ||
+          NotificationCategory.visits =>
+            3,
+          NotificationCategory.general => 0,
+        },
       ),
     );
   }
@@ -181,7 +188,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ---------- Header: logo, bell, greeting, search ----------
   Widget _buildHeader() {
     return Container(
       decoration: const BoxDecoration(

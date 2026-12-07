@@ -1,12 +1,16 @@
 enum NotificationType {
   inquiryReply,
   inquirySent,
+  newInquiry,
   visitConfirmed,
+  visitUpdate,
   visitReminder,
+  newVisitRequest,
   newListing,
+  general,
 }
 
-enum NotificationCategory { inquiries, visits, listings }
+enum NotificationCategory { inquiries, visits, listings, general }
 
 /// Named AppNotification so it does not clash with Flutter's Notification.
 class AppNotification {
@@ -28,11 +32,15 @@ class AppNotification {
 
   NotificationCategory get category => switch (type) {
         NotificationType.inquiryReply ||
-        NotificationType.inquirySent =>
+        NotificationType.inquirySent ||
+        NotificationType.newInquiry =>
           NotificationCategory.inquiries,
         NotificationType.visitConfirmed ||
-        NotificationType.visitReminder =>
+        NotificationType.visitUpdate ||
+        NotificationType.visitReminder ||
+        NotificationType.newVisitRequest =>
           NotificationCategory.visits,
         NotificationType.newListing => NotificationCategory.listings,
+        NotificationType.general => NotificationCategory.general,
       };
 }
