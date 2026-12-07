@@ -14,6 +14,7 @@ void openNotifications(
   BuildContext context, {
   NotificationOpenHandler? onOpen,
 }) {
+  notificationProvider.load();
   Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => NotificationsScreen(onOpen: onOpen),
@@ -133,8 +134,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
           return RefreshIndicator(
             color: AppColors.green900,
-            onRefresh: () =>
-                Future<void>.delayed(const Duration(milliseconds: 600)),
+            onRefresh: notificationProvider.load,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
@@ -236,10 +236,20 @@ String _timeAgo(DateTime time) {
         bg: AppColors.green100,
         fg: AppColors.green900,
       ),
+    NotificationType.visitUpdate => (
+        icon: Icons.event_repeat_rounded,
+        bg: const Color(0xFFDDEAF8),
+        fg: const Color(0xFF1F5E9C),
+      ),
     NotificationType.visitReminder => (
         icon: Icons.alarm_rounded,
         bg: AppColors.almostFullBg,
         fg: AppColors.almostFull,
+      ),
+    NotificationType.newVisitRequest => (
+        icon: Icons.edit_calendar_rounded,
+        bg: AppColors.green100,
+        fg: AppColors.green700,
       ),
     NotificationType.inquiryReply => (
         icon: Icons.chat_bubble_rounded,
@@ -251,10 +261,20 @@ String _timeAgo(DateTime time) {
         bg: AppColors.availableBg,
         fg: AppColors.available,
       ),
+    NotificationType.newInquiry => (
+        icon: Icons.mark_email_unread_rounded,
+        bg: AppColors.green100,
+        fg: AppColors.green700,
+      ),
     NotificationType.newListing => (
         icon: Icons.apartment_rounded,
         bg: AppColors.green100,
         fg: AppColors.green700,
+      ),
+    NotificationType.general => (
+        icon: Icons.notifications_rounded,
+        bg: const Color(0xFFE9ECE8),
+        fg: AppColors.textSecondary,
       ),
   };
 }
