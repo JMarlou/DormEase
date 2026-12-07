@@ -18,7 +18,10 @@ import 'package:dormease/providers/dorm_provider.dart';
 
 /// Inquiries tab (body only, the bottom nav lives in HomeScreen).
 class InquiriesScreen extends StatefulWidget {
-  const InquiriesScreen({super.key});
+  const InquiriesScreen({super.key, this.initialSegment = 0});
+
+  /// 0 opens Inquiries; 1 opens Visits.
+  final int initialSegment;
 
   @override
   State<InquiriesScreen> createState() => _InquiriesScreenState();
@@ -27,16 +30,18 @@ class InquiriesScreen extends StatefulWidget {
 class _InquiriesScreenState extends State<InquiriesScreen> {
   static const _filters = ['All', 'Awaiting', 'Replied', 'Closed'];
 
-  int _segment = 0; // 0 = Inquiries, 1 = Visits
+  late int _segment; // 0 = Inquiries, 1 = Visits
   int _filter = 0;
 
-    @override
+  @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => visitProvider.load());
+    _segment = widget.initialSegment == 1 ? 1 : 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      inquiryProvider.load();
+      visitProvider.load();
+    });
   }
-
-
 
   void _soon(String what) {
     ScaffoldMessenger.of(context)
@@ -45,7 +50,7 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
   }
 
   Future<void> _pickDorm() async {
-        await dormProvider.load();
+    await dormProvider.load();
     if (!mounted) return;
     final dorm = await showModalBottomSheet<Dorm>(
       context: context,
@@ -61,24 +66,33 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
           children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
-              child: Text('Which dorm do you want to ask?',
-                  style: AppText.sectionTitle),
+              child: Text(
+                'Which dorm do you want to ask?',
+                style: AppText.sectionTitle,
+              ),
             ),
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text('Pick a dorm to send an inquiry.',
-                  style: AppText.bodyText),
+              child: Text(
+                'Pick a dorm to send an inquiry.',
+                style: AppText.bodyText,
+              ),
             ),
             Flexible(
               child: ListView(
                 shrinkWrap: true,
                 children: [
-                                    for (final d in dormProvider.dorms)
+                  for (final d in dormProvider.dorms)
                     ListTile(
                       contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 20, vertical: 2),
+                        horizontal: 20,
+                        vertical: 2,
+                      ),
                       leading: DormImage(
-                          asset: d.imageAsset, width: 48, height: 48),
+                        asset: d.imageAsset,
+                        width: 48,
+                        height: 48,
+                      ),
                       title: Text(d.name, style: AppText.cardTitle),
                       subtitle: Text(
                         '${formatPeso(d.price)} / month · ${d.distanceM} m',
@@ -108,7 +122,7 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
       confirmLabel: 'Cancel request',
       cancelLabel: 'Keep request',
     );
-        if (ok) await visitProvider.cancel(visit.id);
+    if (ok) await visitProvider.cancel(visit.id);
   }
 
   List<Inquiry> _applyFilter(List<Inquiry> all) {
@@ -123,7 +137,7 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-            listenable: Listenable.merge([inquiryProvider, visitProvider]),
+      listenable: Listenable.merge([inquiryProvider, visitProvider]),
       builder: (context, _) {
         return Column(
           children: [
@@ -131,8 +145,9 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
             Expanded(
               child: RefreshIndicator(
                 color: AppColors.green900,
-                onRefresh: () =>
-                    Future<void>.delayed(const Duration(milliseconds: 600)),
+                onRefresh: () => _segment == 0
+                    ? inquiryProvider.load()
+                    : visitProvider.load(),
                 child: _segment == 0 ? _buildInquiryList() : _buildVisitList(),
               ),
             ),
@@ -165,11 +180,15 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Inquiries',
-                            style: AppText.display.copyWith(fontSize: 26)),
+                        Text(
+                          'Inquiries',
+                          style: AppText.display.copyWith(fontSize: 26),
+                        ),
                         const SizedBox(height: 2),
-                        const Text('Questions and visit requests',
-                            style: AppText.bodyText),
+                        const Text(
+                          'Questions and visit requests',
+                          style: AppText.bodyText,
+                        ),
                       ],
                     ),
                   ),
@@ -256,8 +275,10 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
                     color: AppColors.fullyOccupiedBg,
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: const Icon(Icons.delete_outline_rounded,
-                      color: AppColors.fullyOccupied),
+                  child: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: AppColors.fullyOccupied,
+                  ),
                 ),
                 child: _InquiryCard(
                   inquiry: inquiry,
@@ -278,27 +299,25 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
 
   // ---------- Visits list ----------
   Widget _buildVisitList() {
-        final all = visitProvider.visits;
+    final all = visitProvider.visits;
     final upcoming = all.where((v) => v.isUpcoming).toList()
       ..sort((a, b) => a.date.compareTo(b.date));
     final past = all.where((v) => !v.isUpcoming).toList()
       ..sort((a, b) => b.date.compareTo(a.date));
 
     Widget card(VisitRequest v) => Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: GestureDetector(
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => VisitStatusScreen(visit: v),
-              ),
-            ),
-            child: _VisitCard(
-              visit: v,
-              onDirections: () => _soon('Directions'),
-              onCancel: () => _cancelVisit(v),
-            ),
-          ),
-        );
+      padding: const EdgeInsets.only(bottom: 12),
+      child: GestureDetector(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => VisitStatusScreen(visit: v)),
+        ),
+        child: _VisitCard(
+          visit: v,
+          onDirections: () => _soon('Directions'),
+          onCancel: () => _cancelVisit(v),
+        ),
+      ),
+    );
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -355,8 +374,7 @@ class _RoundIconButton extends StatelessWidget {
           color: filled ? AppColors.green900 : Colors.white,
           shape: BoxShape.circle,
         ),
-        child: Icon(icon,
-            color: filled ? Colors.white : AppColors.green900),
+        child: Icon(icon, color: filled ? Colors.white : AppColors.green900),
       ),
     );
   }
@@ -441,22 +459,21 @@ class _SegmentButton extends StatelessWidget {
               ),
             ),
             if (badge > 0) ...[
-              const SizedBox(width: 6),
+              const SizedBox(width: 7),
               Container(
-                constraints:
-                    const BoxConstraints(minWidth: 18, minHeight: 18),
-                padding: const EdgeInsets.symmetric(horizontal: 5),
+                width: 19,
+                height: 19,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.heart,
-                  borderRadius: BorderRadius.circular(999),
+                  color: Color.fromRGBO(249, 107, 107, 1),
+                  shape: BoxShape.circle,
                 ),
                 child: Text(
-                  '$badge',
+                  badge > 99 ? '99+' : '$badge',
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: Color.fromARGB(255, 255, 255, 255),
                     fontSize: 10,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
@@ -487,10 +504,7 @@ class _InfoBanner extends StatelessWidget {
           Icon(icon, size: 18, color: AppColors.green900),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              text,
-              style: AppText.label.copyWith(height: 1.3),
-            ),
+            child: Text(text, style: AppText.label.copyWith(height: 1.3)),
           ),
         ],
       ),
@@ -610,8 +624,11 @@ class _SubjectChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.mail_outline_rounded,
-              size: 13, color: AppColors.green700),
+          const Icon(
+            Icons.mail_outline_rounded,
+            size: 13,
+            color: AppColors.green700,
+          ),
           const SizedBox(width: 5),
           Flexible(
             child: Text(
@@ -659,7 +676,10 @@ class _InquiryCard extends StatelessWidget {
                 Row(
                   children: [
                     DormImage(
-                        asset: inquiry.dorm.imageAsset, width: 52, height: 52),
+                      asset: inquiry.dorm.imageAsset,
+                      width: 52,
+                      height: 52,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -713,8 +733,9 @@ class _InquiryCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   inquiry.message,
-                  style: AppText.bodyText
-                      .copyWith(color: AppColors.textPrimary),
+                  style: AppText.bodyText.copyWith(
+                    color: AppColors.textPrimary,
+                  ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -730,13 +751,16 @@ class _InquiryCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('${inquiry.ownerName} replied',
-                            style: AppText.label),
+                        Text(
+                          '${inquiry.ownerName} replied',
+                          style: AppText.label,
+                        ),
                         const SizedBox(height: 4),
                         Text(
                           reply,
-                          style: AppText.bodyText
-                              .copyWith(color: AppColors.textPrimary),
+                          style: AppText.bodyText.copyWith(
+                            color: AppColors.textPrimary,
+                          ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -813,20 +837,27 @@ class _VisitCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(visit.dorm.name,
-                        style: AppText.cardTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis),
+                    Text(
+                      visit.dorm.name,
+                      style: AppText.cardTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        const Icon(Icons.schedule_rounded,
-                            size: 14, color: AppColors.textSecondary),
+                        const Icon(
+                          Icons.schedule_rounded,
+                          size: 14,
+                          color: AppColors.textSecondary,
+                        ),
                         const SizedBox(width: 4),
                         Flexible(
-                          child: Text(visit.timeSlot,
-                              style: AppText.caption,
-                              overflow: TextOverflow.ellipsis),
+                          child: Text(
+                            visit.timeSlot,
+                            style: AppText.caption,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ],
                     ),

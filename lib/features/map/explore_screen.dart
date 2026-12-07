@@ -1,0 +1,887 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+
+import 'package:dormease/core/config/supabase_config.dart';
+import 'package:dormease/core/constants/app_colors.dart';
+import 'package:dormease/core/constants/app_text.dart';
+import 'package:dormease/core/models/dorm_model.dart';
+import 'package:dormease/core/utils/helpers.dart';
+import 'package:dormease/features/widgets/dorm_card.dart';
+import 'package:dormease/providers/dorm_provider.dart';
+import 'package:dormease/providers/favorite_provider.dart';
+import 'package:dormease/features/dorm_details/dorm_details_screen.dart';
+
+class ExploreScreen extends StatefulWidget {
+  final String initialSearchQuery;
+
+  const ExploreScreen({
+    super.key,
+    this.initialSearchQuery = '',
+  });
+
+  @override
+  State<ExploreScreen> createState() => _ExploreScreenState();
+}
+
+class _ExploreScreenState extends State<ExploreScreen> with SingleTickerProviderStateMixin {
+  final TextEditingController _searchController = TextEditingController();
+  final MapController _mapController = MapController();
+  late final AnimationController _cameraAnimationController;
+  LatLng? _overviewCenter;
+  double? _overviewZoom;
+  LatLng? _animationStartCenter;
+  LatLng? _animationTargetCenter;
+  double _animationStartZoom = 15;
+  double _animationTargetZoom = 15;
+
+  static const LatLng _campusLocation = LatLng(13.78421, 121.07428);
+
+  static const List<String> _categories = [
+    'All',
+    'Dormitory',
+    'Boarding House',
+    'Shared',
+    'Single',
+    'Bedspace',
+  ];
+
+  int _selectedCategory = 0;
+
+  String? _lastFittedMapKey;
+  Object? _selectedDormId;
+  bool _mapReady = false;
+  
+
+  @override
+  void initState() {
+    super.initState();
+
+    _searchController.text = widget.initialSearchQuery;
+
+    _cameraAnimationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 850),
+    )..addListener(_handleCameraAnimation);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      dormProvider.load();
+      favoriteProvider.load();
+    });
+  }
+
+  @override
+  void dispose() {
+    _cameraAnimationController.dispose();
+    _searchController.dispose();
+    _mapController.dispose();
+    super.dispose();
+  }
+
+  // ------------------------------------------------------------
+  // FILTERED DORMITORIES
+  // ------------------------------------------------------------
+
+  List<Dorm> get _filteredDorms {
+    final query = _searchController.text.trim().toLowerCase();
+    final category = _categories[_selectedCategory];
+
+    return dormProvider.dorms.where((dorm) {
+      final matchesSearch =
+          query.isEmpty ||
+          dorm.name.toLowerCase().contains(query) ||
+          dorm.address.toLowerCase().contains(query);
+
+      final matchesCategory =
+          category == 'All' ||
+          dorm.category == category ||
+          dorm.rooms.any((room) => room.roomType == category);
+
+      return matchesSearch && matchesCategory;
+    }).toList()..sort((a, b) => a.price.compareTo(b.price));
+  }
+
+  // ------------------------------------------------------------
+  // VALID MAP COORDINATES
+  // ------------------------------------------------------------
+
+  bool _hasValidCoordinates(Dorm dorm) {
+    final lat = dorm.latitude;
+    final lng = dorm.longitude;
+
+    return lat != null &&
+        lng != null &&
+        lat >= -90 &&
+        lat <= 90 &&
+        lng >= -180 &&
+        lng <= 180 &&
+        (lat != 0 || lng != 0);
+  }
+
+  // ------------------------------------------------------------
+  // DORM DETAILS
+  // ------------------------------------------------------------
+
+  void _showDormDetails(Dorm dorm) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => DormDetailsScreen(dorm: dorm),
+      ),
+    );
+  }
+  // ------------------------------------------------------------
+  // AUTOMATIC MAP FITTING
+  // ------------------------------------------------------------
+
+  void _fitMapToDorms(List<Dorm> locatedDorms) {
+    if (!_mapReady) return;
+
+    if (locatedDorms.isEmpty) {
+      _lastFittedMapKey = null;
+      return;
+    }
+
+    final mapKey = locatedDorms
+        .map((dorm) => '${dorm.id}:${dorm.latitude}:${dorm.longitude}')
+        .join('|');
+
+    if (_lastFittedMapKey == mapKey) return;
+
+    _lastFittedMapKey = mapKey;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_mapReady) return;
+
+      final points = <LatLng>[
+        _campusLocation,
+        ...locatedDorms.map(
+          (dorm) =>
+              LatLng(dorm.latitude!.toDouble(), dorm.longitude!.toDouble()),
+        ),
+      ];
+
+      final bounds = LatLngBounds.fromPoints(points);
+
+      _mapController.fitCamera(
+        CameraFit.bounds(
+          bounds: bounds,
+          padding: const EdgeInsets.all(40),
+          maxZoom: 16,
+        ),
+      );
+
+      // Keep the fitted all-dorms view so it can be restored smoothly.
+      final overviewCamera = _mapController.camera;
+      _overviewCenter = overviewCamera.center;
+      _overviewZoom = overviewCamera.zoom;
+    });
+  }
+
+  // ------------------------------------------------------------
+  // MAP CONTROLS
+  // ------------------------------------------------------------
+
+  void _zoomIn() {
+    final camera = _mapController.camera;
+    _mapController.move(camera.center, camera.zoom + 1);
+  }
+
+  void _zoomOut() {
+    final camera = _mapController.camera;
+    _mapController.move(camera.center, camera.zoom - 1);
+  }
+
+  void _handleCameraAnimation() {
+    if (!_mapReady || _animationStartCenter == null || _animationTargetCenter == null) {
+      return;
+    }
+
+    final t = Curves.easeInOutCubic.transform(_cameraAnimationController.value);
+    final start = _animationStartCenter!;
+    final target = _animationTargetCenter!;
+
+    final center = LatLng(
+      start.latitude + (target.latitude - start.latitude) * t,
+      start.longitude + (target.longitude - start.longitude) * t,
+    );
+    final zoom = _animationStartZoom +
+        (_animationTargetZoom - _animationStartZoom) * t;
+
+    _mapController.move(center, zoom);
+  }
+
+  void _animateMapTo(LatLng targetCenter, double targetZoom) {
+    if (!_mapReady) return;
+
+    final camera = _mapController.camera;
+    _animationStartCenter = camera.center;
+    _animationTargetCenter = targetCenter;
+    _animationStartZoom = camera.zoom;
+    _animationTargetZoom = targetZoom;
+
+    _cameraAnimationController
+      ..stop()
+      ..reset()
+      ..forward();
+  }
+
+  void _returnToCampus() {
+    _animateMapTo(_campusLocation, 15);
+  }
+
+  void _focusDormOnMap(Dorm dorm) {
+    if (!_hasValidCoordinates(dorm)) return;
+
+    // Tapping the selected dorm again smoothly restores the all-dorm overview.
+    if (_selectedDormId == dorm.id) {
+      setState(() {
+        _selectedDormId = null;
+      });
+
+      final overviewCenter = _overviewCenter ?? _campusLocation;
+      final overviewZoom = _overviewZoom ?? 15;
+      _animateMapTo(overviewCenter, overviewZoom);
+      return;
+    }
+
+    final location = LatLng(
+      dorm.latitude!.toDouble(),
+      dorm.longitude!.toDouble(),
+    );
+
+    setState(() {
+      _selectedDormId = dorm.id;
+    });
+
+    // Pan and zoom together with a gentle ease-in-out camera transition.
+    _animateMapTo(location, 17.5);
+  }
+
+  // ------------------------------------------------------------
+  // MAIN BUILD
+  // ------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([dormProvider, favoriteProvider]),
+      builder: (context, _) {
+        final dorms = _filteredDorms;
+
+        return Container(
+          color: AppColors.background,
+          child: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                _buildHeader(),
+                _buildSearchBar(),
+                const SizedBox(height: 14),
+                _buildMap(dorms),
+                const SizedBox(height: 16),
+                _buildListingsHeader(dorms.length),
+                const SizedBox(height: 12),
+                _buildCategories(),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: RefreshIndicator(
+                    color: AppColors.green900,
+                    onRefresh: () async {
+                      await dormProvider.load();
+                      await favoriteProvider.load();
+                    },
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.only(bottom: 24),
+                      children: [
+                        if (dormProvider.isLoading && dorms.isEmpty)
+                          _buildLoading()
+                        else if (dormProvider.errorMessage != null &&
+                            dorms.isEmpty)
+                          _buildError()
+                        else if (dorms.isEmpty)
+                          _buildEmptyState()
+                        else
+                          ...dorms.map(
+                            (dorm) => Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                              child: DormCard(
+                                dorm: dorm,
+                                isFavorite: favoriteProvider.isFavorite(
+                                  dorm.id,
+                                ),
+                                onFavorite: () => favoriteProvider.toggle(dorm),
+                                onTap: () => _focusDormOnMap(dorm),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ------------------------------------------------------------
+  // HEADER
+  // ------------------------------------------------------------
+
+  Widget _buildHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Nearby dorms',
+                  style: AppText.display.copyWith(fontSize: 26),
+                ),
+                const SizedBox(height: 3),
+                const Text(
+                  'Find a place close to campus.',
+                  style: AppText.bodyText,
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: 44,
+            height: 44,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.notifications_none_rounded,
+              color: AppColors.green900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------
+  // SEARCH BAR
+  // ------------------------------------------------------------
+
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Container(
+        height: 50,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.search_rounded, color: AppColors.textSecondary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: _searchController,
+                onChanged: (_) {
+                  setState(() {});
+                },
+                decoration: const InputDecoration(
+                  hintText: 'Search dorms or locations',
+                  border: InputBorder.none,
+                  isCollapsed: true,
+                ),
+              ),
+            ),
+            if (_searchController.text.isNotEmpty)
+              GestureDetector(
+                onTap: () {
+                  _searchController.clear();
+                  setState(() {});
+                },
+                child: const Icon(
+                  Icons.close_rounded,
+                  color: AppColors.textSecondary,
+                  size: 19,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------
+  // INTERACTIVE CARTO VOYAGER MAP
+  // ------------------------------------------------------------
+
+  Widget _buildMap(List<Dorm> dorms) {
+    final locatedDorms = dorms.where(_hasValidCoordinates).toList();
+
+    _fitMapToDorms(locatedDorms);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: SizedBox(
+              // Keep the map just under half of the available screen height.
+              height: MediaQuery.sizeOf(context).height * 0.38,
+              width: double.infinity,
+              child: Stack(
+                children: [
+                  FlutterMap(
+                    mapController: _mapController,
+                    options: MapOptions(
+                      initialCenter: _campusLocation,
+                      initialZoom: 15,
+                      minZoom: 12,
+                      maxZoom: 19,
+                      onMapReady: () {
+                        _mapReady = true;
+                        _fitMapToDorms(locatedDorms);
+                      },
+                    ),
+                    children: [
+                      // CARTO VOYAGER MAP TILES
+                      TileLayer(
+                        urlTemplate:
+                            'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${SupabaseConfig.cartoApiKey}',
+                        maxZoom: 20,
+                      ),
+
+                      // CAMPUS AND DORM MARKERS
+                      MarkerLayer(
+                        markers: [
+                          // BATSTATEU ALANGILAN CAMPUS
+                          Marker(
+                            point: _campusLocation,
+                            width: 58,
+                            height: 58,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: AppColors.green900,
+                                  width: 2.5,
+                                ),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x33000000),
+                                    blurRadius: 8,
+                                    offset: Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.school_rounded,
+                                color: AppColors.green900,
+                                size: 29,
+                              ),
+                            ),
+                          ),
+
+                          // DYNAMIC DORMITORY MARKERS
+                          ...locatedDorms.map(
+                            (dorm) {
+                              final isSelected = _selectedDormId == dorm.id;
+
+                              return Marker(
+                                point: LatLng(
+                                  dorm.latitude!.toDouble(),
+                                  dorm.longitude!.toDouble(),
+                                ),
+                                width: 180,
+                                height: isSelected ? 90 : 36,
+                                alignment: Alignment.bottomCenter,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  // Only the dorm selected from the listings is tappable.
+                                  // All other markers remain visible but do not respond to taps.
+                                  onTap: isSelected ? () => _showDormDetails(dorm) : null,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    mainAxisAlignment: MainAxisAlignment.end,
+                                    children: [
+                                      if (isSelected)
+                                        Container(
+                                          constraints: const BoxConstraints(maxWidth: 165),
+                                          margin: const EdgeInsets.only(bottom: 5),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white,
+                                            borderRadius: BorderRadius.circular(10),
+                                            border: Border.all(
+                                              color: AppColors.green900,
+                                              width: 1.2,
+                                            ),
+                                            boxShadow: const [
+                                              BoxShadow(
+                                                color: Color(0x33000000),
+                                                blurRadius: 6,
+                                                offset: Offset(0, 2),
+                                              ),
+                                            ],
+                                          ),
+                                          child: Text(
+                                            dorm.name,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.center,
+                                            style: const TextStyle(
+                                              color: AppColors.green900,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      AnimatedContainer(
+                                        duration: const Duration(milliseconds: 180),
+                                        width: isSelected ? 27 : 19,
+                                        height: isSelected ? 27 : 19,
+                                        decoration: BoxDecoration(
+                                          color: isSelected
+                                              ? AppColors.green500
+                                              : AppColors.green900,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: Colors.white,
+                                            width: isSelected ? 4 : 3,
+                                          ),
+                                          boxShadow: const [
+                                            BoxShadow(
+                                              color: Color(0x44000000),
+                                              blurRadius: 6,
+                                              offset: Offset(0, 2),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+
+                      // MAP ATTRIBUTION
+                      SimpleAttributionLayer(
+                        builder: (context) {
+                          return const Text(
+                            '© OpenStreetMap contributors, © CARTO',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Colors.black87,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+
+                  // MAP CONTROL BUTTONS
+                  Positioned(
+                    right: 10,
+                    top: 10,
+                    child: Column(
+                      children: [
+                        _MapControlButton(icon: Icons.add, onTap: _zoomIn),
+                        const SizedBox(height: 7),
+                        _MapControlButton(icon: Icons.remove, onTap: _zoomOut),
+                        const SizedBox(height: 7),
+                        _MapControlButton(
+                          icon: Icons.school_rounded,
+                          onTap: _returnToCampus,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 7),
+
+          // MAP LEGEND
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Row(
+              children: [
+                const _LegendDot(color: AppColors.green900),
+                const SizedBox(width: 5),
+                const Text(
+                  'Dormitory',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 10,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                const Icon(
+                  Icons.school_rounded,
+                  size: 13,
+                  color: AppColors.green900,
+                ),
+                const SizedBox(width: 5),
+                const Text(
+                  'BatStateU Alangilan',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 10,
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '${locatedDorms.length} locations',
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------
+  // LISTINGS HEADER
+  // ------------------------------------------------------------
+
+  Widget _buildListingsHeader(int count) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text('Available listings', style: AppText.sectionTitle),
+          ),
+          Text(
+            '$count ${count == 1 ? 'dorm' : 'dorms'}',
+            style: AppText.caption,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------
+  // CATEGORY FILTERS
+  // ------------------------------------------------------------
+
+  Widget _buildCategories() {
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        scrollDirection: Axis.horizontal,
+        itemCount: _categories.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final selected = _selectedCategory == index;
+
+          return GestureDetector(
+            onTap: () {
+              setState(() {
+                _selectedCategory = index;
+              });
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 17),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? AppColors.green900 : Colors.white,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: selected ? AppColors.green900 : AppColors.green300,
+                ),
+              ),
+              child: Text(
+                _categories[index],
+                style: AppText.label.copyWith(
+                  color: selected ? Colors.white : AppColors.green900,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------
+  // LOADING STATE
+  // ------------------------------------------------------------
+
+  Widget _buildLoading() {
+    return const Padding(
+      padding: EdgeInsets.all(32),
+      child: Center(
+        child: CircularProgressIndicator(color: AppColors.green900),
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------
+  // ERROR STATE
+  // ------------------------------------------------------------
+
+  Widget _buildError() {
+    return Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.cloud_off_rounded,
+            size: 48,
+            color: AppColors.green500,
+          ),
+          const SizedBox(height: 12),
+          const Text('Unable to load dorms', style: AppText.cardTitle),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: dormProvider.load,
+            child: const Text('Try again'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------
+  // EMPTY STATE
+  // ------------------------------------------------------------
+
+  Widget _buildEmptyState() {
+    return Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.search_off_rounded,
+            size: 48,
+            color: AppColors.green500,
+          ),
+          const SizedBox(height: 12),
+          const Text('No dorms found', style: AppText.cardTitle),
+          const SizedBox(height: 5),
+          const Text(
+            'Try another search or category.',
+            style: AppText.bodyText,
+            textAlign: TextAlign.center,
+          ),
+          TextButton(
+            onPressed: () {
+              _searchController.clear();
+              setState(() {
+                _selectedCategory = 0;
+              });
+            },
+            child: const Text('Clear filters'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------
+// DORMITORY LOCATION MARKER
+// ------------------------------------------------------------
+
+class _DormLocationMarker extends StatelessWidget {
+  const _DormLocationMarker();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Container(
+        width: 19,
+        height: 19,
+        decoration: BoxDecoration(
+          color: AppColors.green900,
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white, width: 3),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x44000000),
+              blurRadius: 6,
+              offset: Offset(0, 2),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------
+// MAP LEGEND DOT
+// ------------------------------------------------------------
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    );
+  }
+}
+
+// ------------------------------------------------------------
+// MAP CONTROL BUTTON
+// ------------------------------------------------------------
+
+class _MapControlButton extends StatelessWidget {
+  const _MapControlButton({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(10),
+      elevation: 3,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: SizedBox(
+          width: 36,
+          height: 36,
+          child: Icon(icon, color: AppColors.green900, size: 19),
+        ),
+      ),
+    );
+  }
+}

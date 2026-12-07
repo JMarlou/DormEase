@@ -13,6 +13,8 @@ dependencies:
   material_ui: ^1.1.0
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.18.3
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
 
 dev_dependencies:
   flutter_test:

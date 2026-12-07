@@ -31,7 +31,9 @@ class InquiryDetailScreen extends StatelessWidget {
       confirmLabel: 'Delete',
     );
     if (!ok || !context.mounted) return;
-    inquiryProvider.delete(inquiry.id);
+    await inquiryProvider.delete(inquiry.id);
+
+    if (!context.mounted) return;
     Navigator.of(context).pop();
   }
 
@@ -68,20 +70,31 @@ class InquiryDetailScreen extends StatelessWidget {
       body: ListenableBuilder(
         listenable: inquiryProvider,
         builder: (context, _) {
-          final reply = inquiry.reply;
+          // Always use the latest inquiry instance from the provider.
+          final currentInquiry = inquiryProvider.inquiries
+              .where((item) => item.id == inquiry.id)
+              .firstOrNull;
+
+          if (currentInquiry == null) {
+            return const Center(
+              child: Text('This inquiry is no longer available.'),
+            );
+          }
+
+          final reply = currentInquiry.reply;
           final maxBubble = MediaQuery.sizeOf(context).width * 0.8;
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
             children: [
-              DormSummaryCard(dorm: inquiry.dorm),
+              DormSummaryCard(dorm: currentInquiry.dorm),
               const SizedBox(height: 24),
               Row(
                 children: [
                   const Expanded(
                     child: Text('Your inquiry', style: AppText.sectionTitle),
                   ),
-                  inquiryStatusChip(inquiry.status),
+                  inquiryStatusChip(currentInquiry.status),
                 ],
               ),
               const SizedBox(height: 16),
@@ -90,7 +103,7 @@ class InquiryDetailScreen extends StatelessWidget {
               Align(
                 alignment: Alignment.centerRight,
                 child: Text(
-                  'You · ${relativeDay(inquiry.createdAt)}',
+                  'You · ${relativeDay(currentInquiry.createdAt)}',
                   style: AppText.caption,
                 ),
               ),
@@ -113,7 +126,7 @@ class InquiryDetailScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        inquiry.subject,
+                        currentInquiry.subject,
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
@@ -122,7 +135,7 @@ class InquiryDetailScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        inquiry.message,
+                        currentInquiry.message,
                         style: const TextStyle(
                           fontSize: 14,
                           height: 1.4,
@@ -136,10 +149,10 @@ class InquiryDetailScreen extends StatelessWidget {
               const SizedBox(height: 16),
 
               // ----- Owner reply or waiting card -----
-              if (reply != null) ...[
+              if (reply != null && reply.isNotEmpty) ...[
                 Text(
-                  '${inquiry.ownerName} · '
-                  '${relativeDay(inquiry.repliedAt ?? inquiry.createdAt)}',
+                  '${currentInquiry.ownerName} · '
+                  '${relativeDay(currentInquiry.repliedAt ?? currentInquiry.createdAt)}',
                   style: AppText.caption,
                 ),
                 const SizedBox(height: 6),
@@ -178,16 +191,19 @@ class InquiryDetailScreen extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.schedule_rounded,
-                          color: AppColors.almostFull),
+                      const Icon(
+                        Icons.schedule_rounded,
+                        color: AppColors.almostFull,
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Waiting for ${inquiry.ownerName}',
-                                style: AppText.cardTitle
-                                    .copyWith(fontSize: 14)),
+                            Text(
+                              'Waiting for ${currentInquiry.ownerName}',
+                              style: AppText.cardTitle.copyWith(fontSize: 14),
+                            ),
                             const SizedBox(height: 2),
                             const Text(
                               'You will get a notification when they reply.',
@@ -204,7 +220,8 @@ class InquiryDetailScreen extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton(
-                    onPressed: () => inquiryProvider.simulateReply(inquiry.id),
+                    onPressed: () =>
+                        inquiryProvider.simulateReply(currentInquiry.id),
                     child: const Text('Demo: simulate owner reply'),
                   ),
                 ),
@@ -235,18 +252,24 @@ class InquiryDetailScreen extends StatelessWidget {
                             color: AppColors.green100,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(Icons.person_rounded,
-                              color: AppColors.green900),
+                          child: const Icon(
+                            Icons.person_rounded,
+                            color: AppColors.green900,
+                          ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(inquiry.ownerName,
-                                  style: AppText.cardTitle),
-                              Text(inquiry.dorm.ownerPhone,
-                                  style: AppText.caption),
+                              Text(
+                                currentInquiry.ownerName,
+                                style: AppText.cardTitle,
+                              ),
+                              Text(
+                                currentInquiry.dorm.ownerPhone,
+                                style: AppText.caption,
+                              ),
                             ],
                           ),
                         ),
@@ -262,8 +285,7 @@ class InquiryDetailScreen extends StatelessWidget {
                             label: const Text('Copy number'),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: AppColors.green900,
-                              side:
-                                  const BorderSide(color: AppColors.green300),
+                              side: const BorderSide(color: AppColors.green300),
                               minimumSize: const Size.fromHeight(46),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
@@ -277,7 +299,7 @@ class InquiryDetailScreen extends StatelessWidget {
                             onPressed: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) =>
-                                    BookVisitScreen(dorm: inquiry.dorm),
+                                    BookVisitScreen(dorm: currentInquiry.dorm),
                               ),
                             ),
                             style: FilledButton.styleFrom(
