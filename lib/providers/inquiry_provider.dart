@@ -5,7 +5,7 @@ import 'package:dormease/core/models/inquiry_model.dart';
 
 /// In-memory store with sample data (no packages needed).
 /// Visit requests live in VisitProvider now.
-/// TODO: replace with Supabase once the group agrees on the inquiries schema.
+
 class InquiryProvider extends ChangeNotifier {
   InquiryProvider() {
     _seed();

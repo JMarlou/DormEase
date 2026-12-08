@@ -18,7 +18,6 @@ class BookVisitScreen extends StatefulWidget {
 }
 
 class _BookVisitScreenState extends State<BookVisitScreen> {
-  /// Slot start hours (24h). Each slot is one hour long.
   static const _slotHours = [9, 10, 13, 15, 16];
   static const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   static const _months = [

@@ -23,7 +23,6 @@ class _SavedScreenState extends State<SavedScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => favoriteProvider.load());
   }
 
-  // TODO: open Dorm Details instead once that screen exists.
   void _open(Dorm dorm) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => ReviewsScreen(dorm: dorm)),
