@@ -69,21 +69,44 @@ class _SendInquiryScreenState extends State<SendInquiryScreen> {
 
   Future<void> _send() async {
     FocusScope.of(context).unfocus();
+
     setState(() => _sending = true);
-    await Future<void>.delayed(const Duration(milliseconds: 700));
-    inquiryProvider.add(
-      dorm: widget.dorm,
-      subject: _subject,
-      message: _messageController.text.trim(),
-    );
-    if (!mounted) return;
-    setState(() => _sending = false);
-    await _showSuccess();
-    if (!mounted) return;
-    Navigator.of(context).pop();
+
+    try {
+      final inquiry = await inquiryProvider.add(
+        dorm: widget.dorm,
+        subject: _subject,
+        message: _messageController.text.trim(),
+      );
+
+      if (!mounted) return;
+
+      setState(() => _sending = false);
+
+      await _showSuccess(savedLocally: inquiry.id.startsWith('local_'));
+
+      if (!mounted) return;
+
+      Navigator.of(context).pop();
+    } catch (error, stackTrace) {
+      debugPrint('Send inquiry failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+
+      if (!mounted) return;
+
+      setState(() => _sending = false);
+
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Unable to send your inquiry. Please try again.'),
+          ),
+        );
+    }
   }
 
-  Future<void> _showSuccess() {
+  Future<void> _showSuccess({required bool savedLocally}) {
     return showModalBottomSheet<void>(
       context: context,
       isDismissible: false,
@@ -105,15 +128,27 @@ class _SendInquiryScreenState extends State<SendInquiryScreen> {
                   color: AppColors.availableBg,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.check_rounded,
-                    size: 34, color: AppColors.available),
+                child: Icon(
+                  savedLocally
+                      ? Icons.info_outline_rounded
+                      : Icons.check_rounded,
+                  size: 34,
+                  color: AppColors.available,
+                ),
               ),
               const SizedBox(height: 16),
-              const Text('Inquiry sent', style: AppText.sectionTitle),
+              Text(
+                savedLocally ? 'Saved locally' : 'Inquiry sent',
+                style: AppText.sectionTitle,
+              ),
               const SizedBox(height: 6),
               Text(
-                '${widget.dorm.ownerName} will reply in your Inquiries. '
-                'Replies show up there, not in a live chat.',
+                savedLocally
+                    ? 'Your inquiry is available on this device for this session. '
+                          'It was not saved to Supabase, so it may not remain '
+                          'after the app restarts.'
+                    : '${widget.dorm.ownerName} will reply in your Inquiries. '
+                          'Replies show up there, not in a live chat.',
                 textAlign: TextAlign.center,
                 style: AppText.bodyText,
               ),
@@ -146,9 +181,9 @@ class _SendInquiryScreenState extends State<SendInquiryScreen> {
     String? errorText,
   }) {
     OutlineInputBorder border(Color color) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: color),
-        );
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: color),
+    );
 
     return InputDecoration(
       labelText: label,
@@ -180,8 +215,10 @@ class _SendInquiryScreenState extends State<SendInquiryScreen> {
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
         foregroundColor: AppColors.green900,
-        title: Text('Send inquiry',
-            style: AppText.cardTitle.copyWith(fontSize: 18)),
+        title: Text(
+          'Send inquiry',
+          style: AppText.cardTitle.copyWith(fontSize: 18),
+        ),
       ),
       body: Column(
         children: [
@@ -202,8 +239,10 @@ class _SendInquiryScreenState extends State<SendInquiryScreen> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text('Ask before you decide',
-                      style: AppText.display.copyWith(fontSize: 24)),
+                  Text(
+                    'Ask before you decide',
+                    style: AppText.display.copyWith(fontSize: 24),
+                  ),
                   const SizedBox(height: 6),
                   const Text(
                     'Send a one-time inquiry. This is not a live chat.',
@@ -231,8 +270,8 @@ class _SendInquiryScreenState extends State<SendInquiryScreen> {
                     decoration: _decoration(
                       label: 'Your email',
                       icon: Icons.mail_outline_rounded,
-                      errorText: _emailController.text.isNotEmpty &&
-                              !_emailValid
+                      errorText:
+                          _emailController.text.isNotEmpty && !_emailValid
                           ? 'Enter a valid email'
                           : null,
                     ),

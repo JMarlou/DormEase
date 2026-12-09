@@ -14,6 +14,8 @@ import 'package:dormease/providers/dorm_provider.dart';
 import 'package:dormease/providers/favorite_provider.dart';
 import 'package:dormease/providers/inquiry_provider.dart';
 import 'package:dormease/providers/notification_provider.dart';
+import 'package:dormease/features/map/explore_screen.dart';
+import 'package:dormease/features/dorm_details/dorm_details_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -31,15 +33,19 @@ class _HomeScreenState extends State<HomeScreen> {
     'Shared',
     'Single',
   ];
-  static const _budgets = [
-    'Under ₱2,000',
-    '₱2,000 – ₱3,500',
-    '₱3,500+',
-  ];
+  static const _budgets = ['Under ₱2,000', '₱2,000 – ₱3,500', '₱3,500+'];
 
   int _tab = 0;
   int _category = 0;
   int? _budget;
+  final TextEditingController _homeSearchController =
+      TextEditingController();
+
+  @override
+  void dispose() {
+    _homeSearchController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -56,11 +62,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final cat = _categories[_category];
 
     return dormProvider.dorms.where((d) {
-      final okCategory = cat == 'All' ||
+      final okCategory =
+          cat == 'All' ||
           d.category == cat ||
           d.rooms.any((room) => room.roomType == cat);
 
-      final okBudget = _budget == null ||
+      final okBudget =
+          _budget == null ||
           d.rooms.any((room) {
             final price = room.monthlyPrice;
 
@@ -75,6 +83,12 @@ class _HomeScreenState extends State<HomeScreen> {
     }).toList();
   }
 
+  void _openDormDetails(Dorm dorm) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => DormDetailsScreen(dorm: dorm)),
+    );
+  }
 
   void _soon(String what) {
     ScaffoldMessenger.of(context)
@@ -88,23 +102,24 @@ class _HomeScreenState extends State<HomeScreen> {
       onOpen: (category) => setState(
         () => _tab = switch (category) {
           NotificationCategory.listings => 1,
-          NotificationCategory.inquiries ||
-          NotificationCategory.visits =>
-            3,
+          NotificationCategory.inquiries || NotificationCategory.visits => 3,
           NotificationCategory.general => 0,
         },
       ),
     );
   }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: switch (_tab) {
         0 => ListenableBuilder(
-            listenable: Listenable.merge([dormProvider, favoriteProvider]),
-            builder: (context, _) => _buildHome(),
+          listenable: Listenable.merge([dormProvider, favoriteProvider]),
+          builder: (context, _) => _buildHome(),
+        ),
+        1 => ExploreScreen(
+            initialSearchQuery: _homeSearchController.text,
           ),
-        1 => const _ComingSoon(title: 'Explore'),
         2 => const SavedScreen(),
         3 => const InquiriesScreen(),
         _ => const _ComingSoon(title: 'Profile'),
@@ -129,10 +144,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return RefreshIndicator(
       color: AppColors.green900,
       onRefresh: () async {
-        await Future.wait([
-          dormProvider.load(),
-          favoriteProvider.load(),
-        ]);
+        await Future.wait([dormProvider.load(), favoriteProvider.load()]);
       },
       child: ListView(
         padding: EdgeInsets.zero,
@@ -144,8 +156,6 @@ class _HomeScreenState extends State<HomeScreen> {
           _buildVisitCard(),
           const SizedBox(height: 16),
           _buildHeroBanner(),
-          const SizedBox(height: 20),
-          _buildQuickActions(),
           const SizedBox(height: 20),
           _buildBudgetChips(),
           const SizedBox(height: 24),
@@ -174,15 +184,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   dorm: popular[i],
                   isFavorite: favoriteProvider.isFavorite(popular[i].id),
                   onFavorite: () => favoriteProvider.toggle(popular[i]),
-                  onTap: () => _soon('Dorm details'),
+                  onTap: () => _openDormDetails(popular[i]),
                 ),
               ),
             ),
-            const SizedBox(height: 8),
-            _buildMapPreview(),
             const SizedBox(height: 24),
             _SectionHeader(
-              title: 'Nearby listings',
+              title: 'Rental listings',
               action: 'See all',
               onAction: () => setState(() => _tab = 1),
             ),
@@ -194,7 +202,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   dorm: d,
                   isFavorite: favoriteProvider.isFavorite(d.id),
                   onFavorite: () => favoriteProvider.toggle(d),
-                  onTap: () => _soon('Dorm details'),
+                  onTap: () => _openDormDetails(d),
                 ),
               ),
           ],
@@ -236,61 +244,57 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 20),
               Text('Hello, Niela!', style: AppText.display),
               const SizedBox(height: 4),
-              const Text('Find a place that fits your student life.',
-                  style: AppText.bodyText),
-              const SizedBox(height: 12),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.75),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.location_on_outlined,
-                        size: 14, color: AppColors.green900),
-                    SizedBox(width: 4),
-                    Text('Near BatStateU Alangilan', style: AppText.label),
-                  ],
-                ),
-              ),
+              const Text(
+                'Find a place that fits your student life.',
+                style: AppText.bodyText,
+              ),  
               const SizedBox(height: 16),
-              GestureDetector(
-                onTap: () => setState(() => _tab = 1),
-                child: Container(
-                  height: 54,
-                  padding: const EdgeInsets.only(left: 16, right: 7),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: softShadow,
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.search_rounded,
-                          color: AppColors.textSecondary),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Text(
-                          'Search dorms, boarding houses…',
-                          style: AppText.bodyText,
-                          overflow: TextOverflow.ellipsis,
+              Container(
+                height: 54,
+                padding: const EdgeInsets.only(left: 16, right: 7),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: softShadow,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.search_rounded,
+                      color: AppColors.textSecondary,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: _homeSearchController,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: (_) {
+                          setState(() => _tab = 1);
+                        },
+                        decoration: const InputDecoration(
+                          hintText: 'Search dorms, boarding houses…',
+                          border: InputBorder.none,
+                          isCollapsed: true,
                         ),
                       ),
-                      Container(
+                    ),
+                    GestureDetector(
+                      onTap: () => setState(() => _tab = 1),
+                      child: Container(
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
                           color: AppColors.green900,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: const Icon(Icons.tune_rounded,
-                            color: Colors.white, size: 20),
+                        child: const Icon(
+                          Icons.tune_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -344,30 +348,38 @@ class _HomeScreenState extends State<HomeScreen> {
                       color: AppColors.green100,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(Icons.calendar_month_rounded,
-                        color: AppColors.green900),
+                    child: const Icon(
+                      Icons.calendar_month_rounded,
+                      color: AppColors.green900,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Visit confirmed',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.available,
-                            )),
+                        Text(
+                          'Visit confirmed',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.available,
+                          ),
+                        ),
                         SizedBox(height: 2),
-                        Text('Mabini House · Sat, Nov 29 · 10:00 AM',
-                            style: AppText.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis),
+                        Text(
+                          'Mabini House · Sat, Nov 29 · 10:00 AM',
+                          style: AppText.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_right_rounded,
-                      color: AppColors.textSecondary),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.textSecondary,
+                  ),
                 ],
               ),
             ),
@@ -409,8 +421,11 @@ class _HomeScreenState extends State<HomeScreen> {
               Positioned(
                 right: 20,
                 top: 20,
-                child: Icon(Icons.apartment_rounded,
-                    size: 64, color: Colors.white.withValues(alpha: 0.25)),
+                child: Icon(
+                  Icons.apartment_rounded,
+                  size: 64,
+                  color: Colors.white.withValues(alpha: 0.25),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.all(20),
@@ -435,7 +450,9 @@ class _HomeScreenState extends State<HomeScreen> {
                         foregroundColor: AppColors.green900,
                         shape: const StadiumBorder(),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 10),
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
@@ -452,37 +469,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  // ---------- Quick actions ----------
-  Widget _buildQuickActions() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        children: [
-          _QuickAction(
-            icon: Icons.near_me_outlined,
-            label: 'Near me',
-            onTap: () => setState(() => _tab = 1),
-          ),
-          _QuickAction(
-            icon: Icons.map_outlined,
-            label: 'Map',
-            onTap: () => _soon('Map'),
-          ),
-          _QuickAction(
-            icon: Icons.favorite_border_rounded,
-            label: 'Saved',
-            onTap: () => setState(() => _tab = 2),
-          ),
-          _QuickAction(
-            icon: Icons.calendar_month_outlined,
-            label: 'My visits',
-            onTap: () => _soon('My visits'),
-          ),
-        ],
       ),
     );
   }
@@ -515,57 +501,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // ---------- Mini map preview ----------
-  Widget _buildMapPreview() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: GestureDetector(
-        onTap: () => _soon('Map'),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            height: 150,
-            color: AppColors.green100,
-            child: Stack(
-              children: [
-                Positioned.fill(child: CustomPaint(painter: _MapPainter())),
-                const Positioned(left: 28, top: 28, child: _PricePin('₱3,000')),
-                const Positioned(left: 150, top: 62, child: _PricePin('₱3,500')),
-                const Positioned(right: 28, top: 22, child: _PricePin('₱4,000')),
-                Positioned(
-                  right: 12,
-                  bottom: 12,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.green900,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('View on map',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            )),
-                        SizedBox(width: 6),
-                        Icon(Icons.arrow_forward_rounded,
-                            size: 14, color: Colors.white),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   // ---------- Loading skeleton ----------
   Widget _buildLoading() {
     return Padding(
@@ -592,14 +527,23 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
       child: Column(
         children: [
-          const Icon(Icons.cloud_off_rounded,
-              size: 56, color: AppColors.green500),
+          const Icon(
+            Icons.cloud_off_rounded,
+            size: 56,
+            color: AppColors.green500,
+          ),
           const SizedBox(height: 12),
-          const Text('Could not load dorms',
-              style: AppText.cardTitle, textAlign: TextAlign.center),
+          const Text(
+            'Could not load dorms',
+            style: AppText.cardTitle,
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 4),
-          const Text('Check your internet connection and try again.',
-              style: AppText.bodyText, textAlign: TextAlign.center),
+          const Text(
+            'Check your internet connection and try again.',
+            style: AppText.bodyText,
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 16),
           OutlinedButton(
             onPressed: dormProvider.load,
@@ -616,14 +560,23 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
       child: Column(
         children: [
-          const Icon(Icons.search_off_rounded,
-              size: 56, color: AppColors.green500),
+          const Icon(
+            Icons.search_off_rounded,
+            size: 56,
+            color: AppColors.green500,
+          ),
           const SizedBox(height: 12),
-          const Text('No dorms match your filters',
-              style: AppText.cardTitle, textAlign: TextAlign.center),
+          const Text(
+            'No dorms match your filters',
+            style: AppText.cardTitle,
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 4),
-          const Text('Try another category or budget.',
-              style: AppText.bodyText, textAlign: TextAlign.center),
+          const Text(
+            'Try another category or budget.',
+            style: AppText.bodyText,
+            textAlign: TextAlign.center,
+          ),
           const SizedBox(height: 16),
           OutlinedButton(
             onPressed: () => setState(() {
@@ -708,43 +661,6 @@ class _ChoicePill extends StatelessWidget {
   }
 }
 
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Column(
-          children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: const BoxDecoration(
-                color: AppColors.green100,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: AppColors.green900),
-            ),
-            const SizedBox(height: 8),
-            Text(label, style: AppText.label),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _BellButton extends StatelessWidget {
   const _BellButton({required this.count, required this.onTap});
 
@@ -765,16 +681,17 @@ class _BellButton extends StatelessWidget {
               color: Colors.white,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.notifications_none_rounded,
-                color: AppColors.green900),
+            child: const Icon(
+              Icons.notifications_none_rounded,
+              color: AppColors.green900,
+            ),
           ),
           if (count > 0)
             Positioned(
               top: 2,
               right: 0,
               child: Container(
-                constraints:
-                    const BoxConstraints(minWidth: 18, minHeight: 18),
+                constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
@@ -798,65 +715,6 @@ class _BellButton extends StatelessWidget {
   }
 }
 
-class _PricePin extends StatelessWidget {
-  const _PricePin(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(999),
-        boxShadow: softShadow,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.location_on_rounded,
-              size: 14, color: AppColors.green700),
-          const SizedBox(width: 2),
-          Text(text, style: AppText.label),
-        ],
-      ),
-    );
-  }
-}
-
-class _MapPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final road = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 9
-      ..strokeCap = StrokeCap.round;
-    final thin = Paint()
-      ..color = Colors.white.withValues(alpha: 0.7)
-      ..strokeWidth = 4
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawLine(
-      Offset(0, size.height * 0.7),
-      Offset(size.width, size.height * 0.35),
-      road,
-    );
-    canvas.drawLine(
-      Offset(size.width * 0.3, 0),
-      Offset(size.width * 0.5, size.height),
-      thin,
-    );
-    canvas.drawLine(
-      Offset(size.width * 0.78, 0),
-      Offset(size.width * 0.7, size.height),
-      thin,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
 class _ComingSoon extends StatelessWidget {
   const _ComingSoon({required this.title});
   final String title;
@@ -868,8 +726,11 @@ class _ComingSoon extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.construction_rounded,
-                size: 48, color: AppColors.green500),
+            const Icon(
+              Icons.construction_rounded,
+              size: 48,
+              color: AppColors.green500,
+            ),
             const SizedBox(height: 12),
             Text('$title screen', style: AppText.cardTitle),
             const SizedBox(height: 4),

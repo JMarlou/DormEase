@@ -25,16 +25,16 @@ class DormRoom {
 
   factory DormRoom.fromMap(Map<String, dynamic> map) {
     return DormRoom(
-      id: map['id'].toString(),
-      roomName: map['room_name'] ?? '',
-      roomType: map['room_type'] ?? '',
-      monthlyPrice: (map['monthly_price'] as num).round(),
-      capacity: map['capacity'] ?? 0,
-      availableSlots: map['available_slots'] ?? 0,
-      description: map['description'] ?? '',
+      id: map['id']?.toString() ?? '',
+      roomName: map['room_name']?.toString() ?? '',
+      roomType: map['room_type']?.toString() ?? '',
+      monthlyPrice: (map['monthly_price'] as num?)?.round() ?? 0,
+      capacity: (map['capacity'] as num?)?.toInt() ?? 0,
+      availableSlots: (map['available_slots'] as num?)?.toInt() ?? 0,
+      description: map['description']?.toString() ?? '',
       amenities: map['amenities'] is List
           ? List<String>.from(map['amenities'])
-          : [],
+          : const [],
     );
   }
 }
@@ -55,17 +55,24 @@ class Dorm {
     this.imageAsset,
     this.ownerName = 'Ms. Lorna Reyes',
     this.ownerPhone = '0917 123 4567',
-
     this.rooms = const [],
     this.imageUrl,
+    this.imageUrls = const [],
     this.description = '',
     this.address = '',
     this.latitude,
     this.longitude,
     this.contactNumber = '',
   });
+
   final List<DormRoom> rooms;
+
+  /// Primary image URL, retained for compatibility with existing widgets.
   final String? imageUrl;
+
+  /// All dorm photos, ordered by `display_order`.
+  final List<String> imageUrls;
+
   final String description;
   final String address;
   final double? latitude;
@@ -74,42 +81,29 @@ class Dorm {
 
   final String id;
   final String name;
-
-  /// 'Dormitory' or 'Boarding House'
   final String category;
-
-  /// 'Single', 'Shared' or 'Bedspace'
   final String roomType;
-
-  final int price; // per month, in pesos
+  final int price;
   final double rating;
   final int reviewCount;
-  final int distanceM; // meters from campus
+  final int distanceM;
   final DormStatus status;
   final int roomsLeft;
-
-  /// keys: wifi, ac, bath, laundry, security, kitchen
   final List<String> amenities;
-
-  /// e.g. 'assets/images/mabini_house.jpg' (placeholder shown if missing)
   final String? imageAsset;
-
   final String ownerName;
   final String ownerPhone;
 
   int get walkMinutes => (distanceM / 80).ceil();
 
   int get totalAvailableSlots {
-    return rooms.fold(
-      0,
-      (total, room) => total + room.availableSlots,
-    );
+    return rooms.fold(0, (total, room) => total + room.availableSlots);
   }
 
   bool get isAvailable => totalAvailableSlots > 0;
 }
 
-/// TEMPORARY sample data. Replace with Firebase/Supabase later.
+/// Temporary local sample data used when Supabase is not configured.
 const List<Dorm> sampleDorms = [
   Dorm(
     id: 'd1',

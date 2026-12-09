@@ -6,37 +6,24 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 import 'package:dormease/core/config/supabase_config.dart';
 import 'package:dormease/core/models/dorm_model.dart';
 
-/// Retrieves dormitories and their related rooms, images, reviews, and owners.
+/// Retrieves dormitories and their related rooms, photos, reviews, and owners.
 ///
-/// The service reads from the project's `dormitories` table and related tables.
-/// If Supabase is not configured, it returns the local sample data so the app
-/// can still be previewed without a backend connection.
+/// If Supabase is not configured, local sample data is returned.
 class DormService {
-  DormService({
-    this.campusLatitude,
-    this.campusLongitude,
-  });
+  DormService({this.campusLatitude, this.campusLongitude});
 
-  // Lazy access avoids requesting the Supabase client before initialization.
   SupabaseClient get _supabase => Supabase.instance.client;
 
-  /// Optional campus coordinates used to calculate distance to each dorm.
   final double? campusLatitude;
   final double? campusLongitude;
 
-  /// Retrieves all dormitories, newest first.
-  Future<List<Dorm>> fetchDorms() {
-    return _fetchDorms();
-  }
+  Future<List<Dorm>> fetchDorms() => _fetchDorms();
 
-  /// Retrieves one dormitory by ID.
   Future<Dorm?> fetchDorm(String id) async {
     final dorms = await fetchByIds([id]);
     return dorms.isEmpty ? null : dorms.first;
   }
 
-  /// Retrieves dormitories matching [ids]. Used by the Saved Dorms feature.
-  /// The returned order is not guaranteed; FavoriteProvider restores saved order.
   Future<List<Dorm>> fetchByIds(List<String> ids) {
     if (ids.isEmpty) return Future.value(<Dorm>[]);
     return _fetchDorms(ids: ids);
@@ -50,14 +37,14 @@ class DormService {
 
     final dormResponse = ids == null
         ? await _supabase
-            .from('dormitories')
-            .select()
-            .order('created_at', ascending: false)
+              .from('dormitories')
+              .select()
+              .order('created_at', ascending: false)
         : await _supabase
-            .from('dormitories')
-            .select()
-            .inFilter('id', ids)
-            .order('created_at', ascending: false);
+              .from('dormitories')
+              .select()
+              .inFilter('id', ids)
+              .order('created_at', ascending: false);
 
     final dormRecords = List<Map<String, dynamic>>.from(dormResponse);
     if (dormRecords.isEmpty) return [];
@@ -70,14 +57,13 @@ class DormService {
         .toSet()
         .toList();
 
-    // Fetch rooms belonging to the selected dormitories.
     final roomResponse = await _supabase
         .from('rooms')
         .select()
         .inFilter('dormitory_id', dormIds);
     final roomRecords = List<Map<String, dynamic>>.from(roomResponse);
 
-    // Fetch dormitory photos in their configured display order.
+    // Fetch every image and preserve the landlord-defined display order.
     final imageResponse = await _supabase
         .from('dorm_images')
         .select()
@@ -85,14 +71,12 @@ class DormService {
         .order('display_order');
     final imageRecords = List<Map<String, dynamic>>.from(imageResponse);
 
-    // Fetch ratings so the card can show an average and review count.
     final reviewResponse = await _supabase
         .from('reviews')
         .select('dormitory_id, rating')
         .inFilter('dormitory_id', dormIds);
     final reviewRecords = List<Map<String, dynamic>>.from(reviewResponse);
 
-    // A dormitory can still be displayed if no landlord profile is available.
     final List<Map<String, dynamic>> profileRecords;
     if (landlordIds.isEmpty) {
       profileRecords = [];
@@ -137,10 +121,13 @@ class DormService {
         (total, room) => total + room.availableSlots,
       );
 
-      final dormImages = imagesByDorm[dormId] ?? [];
-      final imageUrl = dormImages.isNotEmpty
-          ? dormImages.first['image_url']?.toString()
-          : null;
+      // Store all non-empty URLs; imageUrl remains the first image for
+      // existing widgets that still expect a single primary image.
+      final imageUrls = (imagesByDorm[dormId] ?? [])
+          .map((image) => image['image_url']?.toString().trim() ?? '')
+          .where((url) => url.isNotEmpty)
+          .toList(growable: false);
+      final imageUrl = imageUrls.isNotEmpty ? imageUrls.first : null;
 
       final ratings = ratingsByDorm[dormId] ?? [];
       final averageRating = ratings.isEmpty
@@ -173,11 +160,9 @@ class DormService {
         status: calculatedStatus,
         roomsLeft: totalAvailable,
         rooms: rooms,
-        amenities: rooms
-            .expand((room) => room.amenities)
-            .toSet()
-            .toList(),
+        amenities: rooms.expand((room) => room.amenities).toSet().toList(),
         imageUrl: imageUrl,
+        imageUrls: imageUrls,
         description: record['description']?.toString() ?? '',
         address: record['address']?.toString() ?? '',
         latitude: _toDouble(record['latitude']),
@@ -189,8 +174,6 @@ class DormService {
     }).toList();
   }
 
-  /// Calculates straight-line distance from campus to a dormitory.
-  /// Returns zero if either coordinate or the campus coordinates are missing.
   int _calculateDistance(double? latitude, double? longitude) {
     if (latitude == null ||
         longitude == null ||
@@ -205,7 +188,8 @@ class DormService {
     final latDifference = _degreesToRadians(latitude - campusLatitude!);
     final lonDifference = _degreesToRadians(longitude - campusLongitude!);
 
-    final a = math.pow(math.sin(latDifference / 2), 2) +
+    final a =
+        math.pow(math.sin(latDifference / 2), 2) +
         math.cos(lat1) *
             math.cos(lat2) *
             math.pow(math.sin(lonDifference / 2), 2);
