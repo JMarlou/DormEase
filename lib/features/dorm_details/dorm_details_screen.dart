@@ -7,9 +7,14 @@ import 'package:dormease/core/models/dorm_model.dart';
 import 'package:dormease/core/utils/helpers.dart';
 
 class DormDetailsScreen extends StatelessWidget {
-  const DormDetailsScreen({super.key, required this.dorm});
+  const DormDetailsScreen({
+    super.key,
+    required this.dorm,
+    this.onViewOnMap,
+  });
 
   final Dorm dorm;
+  final VoidCallback? onViewOnMap;
 
   List<String> get _galleryUrls {
     final urls = dorm.imageUrls
@@ -67,6 +72,19 @@ class DormDetailsScreen extends StatelessWidget {
                     _buildAmenities(),
                     const SizedBox(height: 24),
                     _buildLocation(),
+                    if (onViewOnMap != null) ...[
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: onViewOnMap,
+                          icon: const Icon(Icons.map_outlined, size: 18),
+                          label: const Text('View on Maps'),
+                          style: TextButton.styleFrom(
+                            foregroundColor: AppColors.green900,
+                          ),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 24),
                     _buildLandlord(phone),
                     const SizedBox(height: 30),

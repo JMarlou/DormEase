@@ -26,7 +26,7 @@ class DormEaseBottomNav extends StatelessWidget {
         const NavigationDestination(
           icon: Icon(Icons.search_rounded),
           selectedIcon: Icon(Icons.search_rounded),
-          label: 'Explore',
+          label: 'Rent',
         ),
         const NavigationDestination(
           icon: Icon(Icons.favorite_border_rounded),
