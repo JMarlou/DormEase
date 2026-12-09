@@ -23,6 +23,9 @@ class DormRoom {
 
   bool get isAvailable => availableSlots > 0;
 
+  /// False when the price is missing or 0 (never show "₱0").
+  bool get hasPrice => monthlyPrice > 0;
+
   factory DormRoom.fromMap(Map<String, dynamic> map) {
     return DormRoom(
       id: map['id']?.toString() ?? '',
@@ -101,6 +104,9 @@ class Dorm {
   }
 
   bool get isAvailable => totalAvailableSlots > 0;
+
+  /// False when no room has a usable price (never show "₱0").
+  bool get hasPrice => price > 0;
 }
 
 /// Temporary local sample data used when Supabase is not configured.

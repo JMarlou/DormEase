@@ -95,7 +95,7 @@ class _InquiriesScreenState extends State<InquiriesScreen> {
                       ),
                       title: Text(d.name, style: AppText.cardTitle),
                       subtitle: Text(
-                        '${formatPeso(d.price)} / month · ${d.distanceM} m',
+                        '${formatMonthlyPrice(d.price)} · ${d.distanceM} m',
                         style: AppText.caption,
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),

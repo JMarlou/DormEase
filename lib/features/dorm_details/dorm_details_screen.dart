@@ -287,7 +287,7 @@ class DormDetailsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           Text(
-            '${formatPeso(dorm.price)} / month',
+            formatMonthlyPrice(dorm.price),
             style: const TextStyle(
               color: Colors.white,
               fontSize: 25,
@@ -356,7 +356,7 @@ class DormDetailsScreen extends StatelessWidget {
                       Text(room.roomType, style: AppText.bodyText),
                       const SizedBox(height: 10),
                       Text(
-                        '${formatPeso(room.monthlyPrice)} / month',
+                        formatMonthlyPrice(room.monthlyPrice),
                         style: AppText.cardTitle.copyWith(
                           color: AppColors.green900,
                         ),

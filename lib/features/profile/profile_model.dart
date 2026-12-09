@@ -50,13 +50,14 @@ class ProfileModel {
     };
   }
 
-  bool get isStudent => role == 'student';
+  bool get isStudent => !isLandlord; // 'student' or 'tenant'
 
   bool get isLandlord => role == 'landlord';
 
   String get displayRole {
     switch (role) {
       case 'student':
+      case 'tenant':
         return 'Student / Tenant';
       case 'landlord':
         return 'Landlord';

@@ -38,10 +38,16 @@ class DormSummaryCard extends StatelessWidget {
                   TextSpan(
                     children: [
                       TextSpan(
-                        text: formatPeso(dorm.price),
+                        text: dorm.hasPrice
+                            ? formatPeso(dorm.price)
+                            : kPriceUnavailable,
                         style: AppText.price.copyWith(fontSize: 16),
                       ),
-                      const TextSpan(text: ' / month', style: AppText.caption),
+                      if (dorm.hasPrice)
+                        const TextSpan(
+                          text: ' / month',
+                          style: AppText.caption,
+                        ),
                     ],
                   ),
                 ),
