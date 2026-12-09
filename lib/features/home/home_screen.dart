@@ -16,6 +16,7 @@ import 'package:dormease/providers/inquiry_provider.dart';
 import 'package:dormease/providers/notification_provider.dart';
 import 'package:dormease/features/map/explore_screen.dart';
 import 'package:dormease/features/dorm_details/dorm_details_screen.dart';
+import 'package:dormease/features/profile/profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -38,8 +39,7 @@ class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
   int _category = 0;
   int? _budget;
-  final TextEditingController _homeSearchController =
-      TextEditingController();
+  final TextEditingController _homeSearchController = TextEditingController();
 
   @override
   void dispose() {
@@ -117,12 +117,10 @@ class _HomeScreenState extends State<HomeScreen> {
           listenable: Listenable.merge([dormProvider, favoriteProvider]),
           builder: (context, _) => _buildHome(),
         ),
-        1 => ExploreScreen(
-            initialSearchQuery: _homeSearchController.text,
-          ),
+        1 => ExploreScreen(initialSearchQuery: _homeSearchController.text),
         2 => const SavedScreen(),
         3 => const InquiriesScreen(),
-        _ => const _ComingSoon(title: 'Profile'),
+        _ => const ProfileScreen(userRole: ProfileUserRole.student),
       },
       bottomNavigationBar: ListenableBuilder(
         listenable: inquiryProvider,
@@ -247,7 +245,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const Text(
                 'Find a place that fits your student life.',
                 style: AppText.bodyText,
-              ),  
+              ),
               const SizedBox(height: 16),
               Container(
                 height: 54,
@@ -710,33 +708,6 @@ class _BellButton extends StatelessWidget {
               ),
             ),
         ],
-      ),
-    );
-  }
-}
-
-class _ComingSoon extends StatelessWidget {
-  const _ComingSoon({required this.title});
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.construction_rounded,
-              size: 48,
-              color: AppColors.green500,
-            ),
-            const SizedBox(height: 12),
-            Text('$title screen', style: AppText.cardTitle),
-            const SizedBox(height: 4),
-            const Text('Coming soon', style: AppText.bodyText),
-          ],
-        ),
       ),
     );
   }
