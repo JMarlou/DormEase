@@ -32,3 +32,9 @@ Thumbs.db
 supabase_config.json
 
 env.json
+
+# Kotlin generated files
+android/.kotlin/
+
+# JVM crash logs
+hs_err_pid*.log

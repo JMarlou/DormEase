@@ -1,13 +1,12 @@
-
 import 'package:material_ui/material_ui.dart';
-import 'personal_information_screen.dart';
 
-enum ProfileUserRole {
-  student,
-  landlord,
-}
+import 'package:dormease/features/profile/personal_information_screen.dart';
+import 'package:dormease/features/profile/profile_model.dart';
+import 'package:dormease/features/profile/profile_service.dart';
 
-class ProfileScreen extends StatelessWidget {
+enum ProfileUserRole { student, landlord }
+
+class ProfileScreen extends StatefulWidget {
   final ProfileUserRole userRole;
   final String fullName;
   final String email;
@@ -24,11 +23,65 @@ class ProfileScreen extends StatelessWidget {
     this.onLogout,
   });
 
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
   static const Color backgroundColor = Color(0xFFF5F7F3);
   static const Color primaryGreen = Color(0xFF405640);
   static const Color lightGreen = Color(0xFFE5EEE1);
 
-  bool get isStudent => userRole == ProfileUserRole.student;
+  ProfileModel? _profile;
+  bool _isLoading = true;
+  String? _errorMessage;
+
+  String get fullName {
+    final name = _profile?.fullName.trim() ?? '';
+    return name.isNotEmpty ? name : widget.fullName;
+  }
+
+  String get email {
+    final userEmail = _profile?.email.trim() ?? '';
+    return userEmail.isNotEmpty ? userEmail : widget.email;
+  }
+
+  bool get isStudent =>
+      _profile?.isStudent ?? (widget.userRole == ProfileUserRole.student);
+
+  String get displayRole =>
+      _profile?.displayRole ?? (isStudent ? 'Student / Tenant' : 'Landlord');
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final profile = await ProfileService.instance.getCurrentProfile();
+
+      if (!mounted) return;
+
+      setState(() {
+        _profile = profile;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _errorMessage = error.toString();
+        _isLoading = false;
+      });
+    }
+  }
 
   List<Map<String, dynamic>> get menuItems {
     if (isStudent) {
@@ -88,30 +141,77 @@ class ProfileScreen extends StatelessWidget {
         child: Column(
           children: [
             _buildHeader(context),
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 20),
-                    _buildProfileCard(),
-                    const SizedBox(height: 24),
-                    ...menuItems.map(
-                      (item) => _buildMenuCard(context, item),
-                    ),
-                    const SizedBox(height: 12),
-                    _buildLogoutButton(),
-                    const SizedBox(height: 24),
-                    _buildFooter(),
-                    const SizedBox(height: 20),
-                  ],
-                ),
-              ),
-            ),
-            _buildBottomNavigation(),
+            Expanded(child: _buildBody()),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: primaryGreen),
+      );
+    }
+
+    if (_errorMessage != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.cloud_off_outlined,
+                size: 48,
+                color: primaryGreen,
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Unable to load your profile',
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: primaryGreen,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Please check your connection and try again.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.black54),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: _loadProfile,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: primaryGreen,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Try Again'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 20),
+          _buildProfileCard(),
+          const SizedBox(height: 24),
+          ...menuItems.map((item) => _buildMenuCard(context, item)),
+          const SizedBox(height: 12),
+          _buildLogoutButton(),
+          const SizedBox(height: 24),
+          _buildFooter(),
+          const SizedBox(height: 20),
+        ],
       ),
     );
   }
@@ -138,7 +238,7 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
           IconButton(
-            onPressed: () => onMenuTap?.call('Notifications'),
+            onPressed: () => widget.onMenuTap?.call('Notifications'),
             icon: const Icon(Icons.notifications_none, size: 25),
             color: primaryGreen,
           ),
@@ -168,7 +268,7 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            isStudent ? 'Student / Tenant' : 'Landlord',
+            displayRole,
             style: const TextStyle(
               fontSize: 14,
               color: primaryGreen,
@@ -178,97 +278,82 @@ class ProfileScreen extends StatelessWidget {
           const SizedBox(height: 16),
           Row(
             children: [
-              const Icon(
-                Icons.email_outlined,
-                size: 18,
-                color: primaryGreen,
-              ),
+              const Icon(Icons.email_outlined, size: 18, color: primaryGreen),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   email,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: primaryGreen,
-                  ),
+                  style: const TextStyle(fontSize: 13, color: primaryGreen),
                 ),
               ),
             ],
           ),
+          if (_profile?.phone != null && _profile!.phone!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                const Icon(Icons.phone_outlined, size: 18, color: primaryGreen),
+                const SizedBox(width: 8),
+                Text(
+                  _profile!.phone!,
+                  style: const TextStyle(fontSize: 13, color: primaryGreen),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
-Widget _buildMenuCard(
-  BuildContext context,
-  Map<String, dynamic> item,
-) {
-  return Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(
-        color: const Color(0xFFE8ECE5),
+  Widget _buildMenuCard(BuildContext context, Map<String, dynamic> item) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE8ECE5)),
       ),
-    ),
-    child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 16,
-        vertical: 8,
-      ),
-      leading: Icon(
-        item['icon'] as IconData,
-        color: primaryGreen,
-        size: 25,
-      ),
-      title: Text(
-        item['title'] as String,
-        style: const TextStyle(
-          color: primaryGreen,
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        leading: Icon(item['icon'] as IconData, color: primaryGreen, size: 25),
+        title: Text(
+          item['title'] as String,
+          style: const TextStyle(
+            color: primaryGreen,
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-      ),
-      subtitle: Text(
-        item['description'] as String,
-        style: const TextStyle(
-          color: Colors.black54,
-          fontSize: 12,
+        subtitle: Text(
+          item['description'] as String,
+          style: const TextStyle(color: Colors.black54, fontSize: 12),
         ),
-      ),
-      trailing: const Icon(
-        Icons.chevron_right,
-        color: primaryGreen,
-      ),
-      onTap: () {
-        final title = item['title'] as String;
+        trailing: const Icon(Icons.chevron_right, color: primaryGreen),
+        onTap: () {
+          final title = item['title'] as String;
 
-        if (title == 'Personal Information') {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => PersonalInformationScreen(
-                fullName: fullName,
-                email: email,
+          if (title == 'Personal Information') {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) =>
+                    PersonalInformationScreen(fullName: fullName, email: email),
               ),
-            ),
-          );
-        } else {
-          onMenuTap?.call(title);
-        }
-      },
-    ),
-  );
-}
-
+            );
+          } else {
+            widget.onMenuTap?.call(title);
+          }
+        },
+      ),
+    );
+  }
 
   Widget _buildLogoutButton() {
     return Align(
       alignment: Alignment.center,
       child: TextButton.icon(
-        onPressed: onLogout,
+        onPressed: widget.onLogout,
         icon: const Icon(Icons.logout, color: Colors.redAccent),
         label: const Text(
           'Log Out',
@@ -282,103 +367,33 @@ Widget _buildMenuCard(
   }
 
   Widget _buildFooter() {
-    return const Column(
-      children: [
-        Text(
-          'DormEase',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-            color: primaryGreen,
-          ),
-        ),
-        SizedBox(height: 5),
-        Text(
-          'Making dorm hunting easier for everyone.',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 11,
-            color: Colors.black54,
-          ),
-        ),
-        SizedBox(height: 5),
-        Text(
-          'Supporting SDG 11: Sustainable Cities and Communities',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 10,
-            color: Colors.black54,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildBottomNavigation() {
-    final items = isStudent
-        ? [
-            [Icons.home_outlined, 'Home'],
-            [Icons.explore_outlined, 'Explore'],
-            [Icons.favorite_border, 'Saved'],
-            [Icons.chat_bubble_outline, 'Inquiries'],
-            [Icons.person_outline, 'Profile'],
-          ]
-        : [
-            [Icons.dashboard_outlined, 'Dashboard'],
-            [Icons.apartment_outlined, 'Listings'],
-            [Icons.chat_bubble_outline, 'Inquiries'],
-            [Icons.calendar_today_outlined, 'Visits'],
-            [Icons.person_outline, 'Profile'],
-          ];
-
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(
-          top: BorderSide(color: Color(0xFFE8ECE5)),
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: items.map((item) {
-          final label = item[1] as String;
-          final selected = label == 'Profile';
-
-          return InkWell(
-            onTap: () {
-              if (!selected) onMenuTap?.call(label);
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    item[0] as IconData,
-                    size: 22,
-                    color: selected
-                        ? primaryGreen
-                        : Colors.grey,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: selected
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                      color: selected
-                          ? primaryGreen
-                          : Colors.grey,
-                    ),
-                  ),
-                ],
-              ),
+    return const SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(
+            'DormEase',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: primaryGreen,
             ),
-          );
-        }).toList(),
+          ),
+          SizedBox(height: 5),
+          Text(
+            'Making dorm hunting easier for everyone.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: Colors.black54),
+          ),
+          SizedBox(height: 5),
+          Text(
+            'Supporting SDG 11: Sustainable Cities and Communities',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 10, color: Colors.black54),
+          ),
+        ],
       ),
     );
   }
