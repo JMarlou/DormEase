@@ -1,5 +1,44 @@
 enum DormStatus { available, almostFull, fullyOccupied }
 
+class DormRoom {
+  const DormRoom({
+    required this.id,
+    required this.roomName,
+    required this.roomType,
+    required this.monthlyPrice,
+    required this.capacity,
+    required this.availableSlots,
+    this.description = '',
+    this.amenities = const [],
+  });
+
+  final String id;
+  final String roomName;
+  final String roomType;
+  final int monthlyPrice;
+  final int capacity;
+  final int availableSlots;
+  final String description;
+  final List<String> amenities;
+
+  bool get isAvailable => availableSlots > 0;
+
+  factory DormRoom.fromMap(Map<String, dynamic> map) {
+    return DormRoom(
+      id: map['id'].toString(),
+      roomName: map['room_name'] ?? '',
+      roomType: map['room_type'] ?? '',
+      monthlyPrice: (map['monthly_price'] as num).round(),
+      capacity: map['capacity'] ?? 0,
+      availableSlots: map['available_slots'] ?? 0,
+      description: map['description'] ?? '',
+      amenities: map['amenities'] is List
+          ? List<String>.from(map['amenities'])
+          : [],
+    );
+  }
+}
+
 class Dorm {
   const Dorm({
     required this.id,
@@ -16,7 +55,22 @@ class Dorm {
     this.imageAsset,
     this.ownerName = 'Ms. Lorna Reyes',
     this.ownerPhone = '0917 123 4567',
+
+    this.rooms = const [],
+    this.imageUrl,
+    this.description = '',
+    this.address = '',
+    this.latitude,
+    this.longitude,
+    this.contactNumber = '',
   });
+  final List<DormRoom> rooms;
+  final String? imageUrl;
+  final String description;
+  final String address;
+  final double? latitude;
+  final double? longitude;
+  final String contactNumber;
 
   final String id;
   final String name;
@@ -43,8 +97,16 @@ class Dorm {
   final String ownerName;
   final String ownerPhone;
 
-  /// Walking time at about 80 m/min.
   int get walkMinutes => (distanceM / 80).ceil();
+
+  int get totalAvailableSlots {
+    return rooms.fold(
+      0,
+      (total, room) => total + room.availableSlots,
+    );
+  }
+
+  bool get isAvailable => totalAvailableSlots > 0;
 }
 
 /// TEMPORARY sample data. Replace with Firebase/Supabase later.

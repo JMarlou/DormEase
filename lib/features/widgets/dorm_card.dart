@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:dormease/core/constants/app_colors.dart';
@@ -6,10 +7,16 @@ import 'package:dormease/core/models/dorm_model.dart';
 import 'package:dormease/core/utils/helpers.dart';
 import 'package:dormease/features/widgets/status_pill.dart';
 
+// Shared card shadow
 const List<BoxShadow> softShadow = [
-  BoxShadow(color: Color(0x14000000), blurRadius: 16, offset: Offset(0, 6)),
+  BoxShadow(
+    color: Color(0x0D31462F),
+    blurRadius: 20,
+    offset: Offset(0, 6),
+  ),
 ];
 
+// Amenity icons
 IconData amenityIcon(String key) => switch (key) {
       'wifi' => Icons.wifi_rounded,
       'ac' => Icons.ac_unit_rounded,
@@ -20,41 +27,65 @@ IconData amenityIcon(String key) => switch (key) {
       _ => Icons.check_circle_outline_rounded,
     };
 
-/// Dorm photo. Shows a green placeholder if the image file is missing.
+/// Dorm photo. Supports Supabase URLs and local assets.
 class DormImage extends StatelessWidget {
   const DormImage({
     super.key,
     this.asset,
+    this.imageUrl,
     this.width,
     this.height,
-    this.borderRadius = const BorderRadius.all(Radius.circular(12)),
+    this.borderRadius = const BorderRadius.all(
+      Radius.circular(12),
+    ),
   });
 
   final String? asset;
+  final String? imageUrl;
   final double? width;
   final double? height;
   final BorderRadius borderRadius;
 
   @override
   Widget build(BuildContext context) {
+    Widget image;
+
+    if (imageUrl != null && imageUrl!.isNotEmpty) {
+      image = Image.network(
+        imageUrl!,
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) {
+          return const _ImagePlaceholder();
+        },
+      );
+    } else if (asset != null && asset!.isNotEmpty) {
+      image = Image.asset(
+        asset!,
+        width: width,
+        height: height,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) {
+          return const _ImagePlaceholder();
+        },
+      );
+    } else {
+      image = const _ImagePlaceholder();
+    }
+
     return ClipRRect(
       borderRadius: borderRadius,
       child: SizedBox(
         width: width,
         height: height,
-        child: asset == null
-            ? const _ImagePlaceholder()
-            : Image.asset(
-                asset!,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    const _ImagePlaceholder(),
-              ),
+        child: image,
       ),
     );
   }
 }
 
+// Image placeholder
 class _ImagePlaceholder extends StatelessWidget {
   const _ImagePlaceholder();
 
@@ -66,18 +97,25 @@ class _ImagePlaceholder extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [AppColors.green100, AppColors.green300],
+            colors: [
+              AppColors.green100,
+              AppColors.green300,
+            ],
           ),
         ),
         child: Center(
-          child: Icon(Icons.apartment_rounded,
-              size: 36, color: AppColors.green700),
+          child: Icon(
+            Icons.apartment_rounded,
+            size: 36,
+            color: AppColors.green700,
+          ),
         ),
       ),
     );
   }
 }
 
+// Favorite button
 class FavoriteButton extends StatelessWidget {
   const FavoriteButton({
     super.key,
@@ -100,9 +138,18 @@ class FavoriteButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.92),
           shape: BoxShape.circle,
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x18000000),
+              blurRadius: 8,
+              offset: Offset(0, 2),
+            ),
+          ],
         ),
         child: Icon(
-          isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          isFavorite
+              ? Icons.favorite_rounded
+              : Icons.favorite_border_rounded,
           size: size * 0.55,
           color: isFavorite ? AppColors.heart : AppColors.green900,
         ),
@@ -111,48 +158,83 @@ class FavoriteButton extends StatelessWidget {
   }
 }
 
-class _PriceText extends StatelessWidget {
-  const _PriceText(this.price);
-  final int price;
+// Room prices
+class _RoomPrices extends StatelessWidget {
+  const _RoomPrices(this.dorm);
+
+  final Dorm dorm;
 
   @override
   Widget build(BuildContext context) {
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: formatPeso(price), style: AppText.price),
-          const TextSpan(text: ' / month', style: AppText.caption),
-        ],
-      ),
+    if (dorm.rooms.isEmpty) {
+      return const Text(
+        'Price unavailable',
+        style: AppText.caption,
+      );
+    }
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 3,
+      children: dorm.rooms.map((room) {
+        return Text(
+          '${room.roomType}: ${formatPeso(room.monthlyPrice)}',
+          style: AppText.caption.copyWith(
+            color: AppColors.green900,
+            fontWeight: FontWeight.w600,
+          ),
+        );
+      }).toList(),
     );
   }
 }
 
+// Rating and walking distance
 class _RatingWalkRow extends StatelessWidget {
   const _RatingWalkRow(this.dorm);
+
   final Dorm dorm;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Icon(Icons.star_rounded, size: 16, color: AppColors.star),
-        const SizedBox(width: 3),
-        Text('${dorm.rating} (${dorm.reviewCount})', style: AppText.caption),
-        Flexible(
-          child: Text(
-            '  ·  ${dorm.walkMinutes} min walk',
-            style: AppText.caption,
-            overflow: TextOverflow.ellipsis,
-          ),
+        const Icon(
+          Icons.star_rounded,
+          size: 16,
+          color: AppColors.star,
         ),
+        const SizedBox(width: 3),
+        Text(
+          dorm.reviewCount > 0
+              ? '${dorm.rating.toStringAsFixed(1)} (${dorm.reviewCount})'
+              : 'New listing',
+          style: AppText.caption,
+        ),
+        if (dorm.distanceM > 0) ...[
+          const SizedBox(width: 6),
+          const Text('·', style: AppText.caption),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              '${dorm.walkMinutes} min walk',
+              style: AppText.caption,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
       ],
     );
   }
 }
 
+// Amenity icons
 class _AmenityIcons extends StatelessWidget {
-  const _AmenityIcons(this.amenities, {this.max = 3});
+  const _AmenityIcons(
+    this.amenities, {
+    this.max = 3,
+  });
+
   final List<String> amenities;
   final int max;
 
@@ -164,7 +246,11 @@ class _AmenityIcons extends StatelessWidget {
         for (final a in amenities.take(max))
           Padding(
             padding: const EdgeInsets.only(left: 8),
-            child: Icon(amenityIcon(a), size: 16, color: AppColors.green700),
+            child: Icon(
+              amenityIcon(a),
+              size: 16,
+              color: AppColors.green700,
+            ),
           ),
       ],
     );
@@ -190,20 +276,24 @@ class FeaturedDormCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showRoomsLeft =
-        dorm.status == DormStatus.almostFull && dorm.roomsLeft > 0;
+    final availableSlots = dorm.totalAvailableSlots;
+    final showRoomsLeft = availableSlots > 0;
 
     return Container(
       width: width,
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppColors.border,
+          width: 0.7,
+        ),
         boxShadow: softShadow,
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           onTap: onTap,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -213,16 +303,20 @@ class FeaturedDormCard extends StatelessWidget {
                 children: [
                   DormImage(
                     asset: dorm.imageAsset,
+                    imageUrl: dorm.imageUrl,
                     height: 130,
                     width: double.infinity,
-                    borderRadius:
-                        const BorderRadius.vertical(top: Radius.circular(16)),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(20),
+                    ),
                   ),
                   Positioned(
                     top: 8,
                     right: 8,
                     child: FavoriteButton(
-                        isFavorite: isFavorite, onTap: onFavorite),
+                      isFavorite: isFavorite,
+                      onTap: onFavorite,
+                    ),
                   ),
                   if (showRoomsLeft)
                     Positioned(
@@ -230,13 +324,15 @@ class FeaturedDormCard extends StatelessWidget {
                       bottom: 8,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.green900,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          '${dorm.roomsLeft} room${dorm.roomsLeft == 1 ? '' : 's'} left',
+                          '$availableSlots slot${availableSlots == 1 ? '' : 's'} available',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 11,
@@ -248,19 +344,22 @@ class FeaturedDormCard extends StatelessWidget {
                 ],
               ),
               Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(dorm.name,
-                        style: AppText.cardTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 2),
-                    _PriceText(dorm.price),
+                    Text(
+                      dorm.name,
+                      style: AppText.cardTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     const SizedBox(height: 4),
+                    _RoomPrices(dorm),
+                    const SizedBox(height: 5),
                     _RatingWalkRow(dorm),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         StatusPill(status: dorm.status),
@@ -298,21 +397,31 @@ class DormCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: AppColors.border,
+          width: 0.7,
+        ),
         boxShadow: softShadow,
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.all(10),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                DormImage(asset: dorm.imageAsset, width: 96, height: 104),
+                DormImage(
+                  asset: dorm.imageAsset,
+                  imageUrl: dorm.imageUrl,
+                  width: 96,
+                  height: 104,
+                  borderRadius: BorderRadius.circular(14),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -321,10 +430,12 @@ class DormCard extends StatelessWidget {
                       Row(
                         children: [
                           Expanded(
-                            child: Text(dorm.name,
-                                style: AppText.cardTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis),
+                            child: Text(
+                              dorm.name,
+                              style: AppText.cardTitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           FavoriteButton(
                             isFavorite: isFavorite,
@@ -333,15 +444,19 @@ class DormCard extends StatelessWidget {
                           ),
                         ],
                       ),
-                      _PriceText(dorm.price),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
+                      _RoomPrices(dorm),
+                      const SizedBox(height: 5),
                       _RatingWalkRow(dorm),
                       const SizedBox(height: 10),
                       Row(
                         children: [
                           StatusPill(status: dorm.status),
                           const Spacer(),
-                          _AmenityIcons(dorm.amenities, max: 2),
+                          _AmenityIcons(
+                            dorm.amenities,
+                            max: 2,
+                          ),
                         ],
                       ),
                     ],
