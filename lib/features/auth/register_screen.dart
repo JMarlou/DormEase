@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:dormease/core/constants/app_colors.dart';
 import 'package:dormease/core/constants/app_text.dart';
 import 'package:dormease/features/widgets/custom_button.dart';
 import 'package:dormease/features/widgets/custom_text_field.dart';
+import 'package:dormease/features/widgets/dormease_logo.dart';
 
 enum UserRole { tenant, landlord }
 
@@ -20,6 +22,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _password = TextEditingController();
   final _confirm = TextEditingController();
   UserRole _role = UserRole.tenant;
+  bool _isLoading = false;
 
   @override
   void dispose() {
@@ -30,8 +33,61 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  void _register() {
-    Navigator.of(context).pop();
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _register() async {
+    final name = _name.text.trim();
+    final email = _email.text.trim();
+    final password = _password.text;
+
+    if (name.isEmpty || email.isEmpty || password.isEmpty) {
+      _showMessage('Please fill in all fields.');
+      return;
+    }
+    if (password.length < 8) {
+      _showMessage('Password must be at least 8 characters.');
+      return;
+    }
+    if (password != _confirm.text) {
+      _showMessage('Passwords do not match.');
+      return;
+    }
+
+    setState(() => _isLoading = true);
+    try {
+      final res = await Supabase.instance.client.auth.signUp(
+        email: email,
+        password: password,
+        data: {
+          'full_name': name,
+          'role': _role == UserRole.landlord ? 'landlord' : 'tenant',
+        },
+      );
+      if (!mounted) return;
+
+      // If "Confirm email" is on in Supabase, there is no session yet.
+      _showMessage(
+        res.session == null
+            ? 'Account created! Check your email to confirm, then log in.'
+            : 'Account created! You can now log in.',
+      );
+
+      // Sign out so the user logs in from the Login screen.
+      if (res.session != null) {
+        await Supabase.instance.client.auth.signOut();
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } on AuthException catch (error) {
+      _showMessage(error.message);
+    } catch (_) {
+      _showMessage('Unable to create account. Please try again.');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   Widget _roleCard(UserRole role, IconData icon, String title, String sub) {
@@ -77,6 +133,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const Center(child: DormEaseLogo(height: 56)),
+              const SizedBox(height: 16),
               Text('Create Account', style: AppText.display),
               const SizedBox(height: 8),
               const Text('Join DormEase and find your space.',
@@ -125,7 +183,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 obscure: true,
               ),
               const SizedBox(height: 24),
-              CustomButton(label: 'Create Account', onPressed: _register),
+              CustomButton(
+                label: _isLoading ? 'Creating account...' : 'Create Account',
+                onPressed: _isLoading ? null : _register,
+              ),
             ],
           ),
         ),

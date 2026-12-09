@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
+import 'package:dormease/features/widgets/dormease_logo.dart';
 import 'package:dormease/core/constants/app_colors.dart';
 import 'package:dormease/core/constants/app_text.dart';
 import 'package:dormease/core/config/supabase_config.dart';
@@ -81,6 +81,8 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const Center(child: DormEaseLogo(height: 72)),
+              const SizedBox(height: 24),
               Text('Home Starts Here.', style: AppText.display),
               const SizedBox(height: 8),
               const Text(
