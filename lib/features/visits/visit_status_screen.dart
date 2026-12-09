@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:dormease/core/constants/app_colors.dart';
@@ -38,16 +39,12 @@ class VisitStatusScreen extends StatelessWidget {
   Future<void> _cancel(BuildContext context, VisitRequest v) async {
     final ok = await showConfirmDialog(
       context,
-      title: 'Cancel visit request?',
-      message: 'Your request to visit ${v.dorm.name} will be cancelled.',
-      confirmLabel: 'Cancel request',
-      cancelLabel: 'Keep request',
+      title: 'Cancel this visit?',
+      message: 'Your visit to ${v.dorm.name} will be cancelled.',
+      confirmLabel: 'Cancel visit',
+      cancelLabel: 'Keep',
     );
-    if (!ok) return;
-    final done = await visitProvider.cancel(v.id);
-    if (!done && context.mounted) {
-      _snack(context, 'Could not cancel. Please try again.');
-    }
+    if (ok) await visitProvider.cancel(v.id);
   }
 
   Future<void> _accept(BuildContext context, VisitRequest v) async {
@@ -165,6 +162,7 @@ class VisitStatusScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         backgroundColor: AppColors.background,
         surfaceTintColor: Colors.transparent,

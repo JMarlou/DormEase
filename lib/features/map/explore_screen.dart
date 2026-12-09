@@ -3,11 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
-import 'package:dormease/core/config/supabase_config.dart';
 import 'package:dormease/core/constants/app_colors.dart';
 import 'package:dormease/core/constants/app_text.dart';
 import 'package:dormease/core/models/dorm_model.dart';
-import 'package:dormease/core/utils/helpers.dart';
 import 'package:dormease/features/widgets/dorm_card.dart';
 import 'package:dormease/providers/dorm_provider.dart';
 import 'package:dormease/providers/favorite_provider.dart';
@@ -16,16 +14,14 @@ import 'package:dormease/features/dorm_details/dorm_details_screen.dart';
 class ExploreScreen extends StatefulWidget {
   final String initialSearchQuery;
 
-  const ExploreScreen({
-    super.key,
-    this.initialSearchQuery = '',
-  });
+  const ExploreScreen({super.key, this.initialSearchQuery = ''});
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
 }
 
-class _ExploreScreenState extends State<ExploreScreen> with SingleTickerProviderStateMixin {
+class _ExploreScreenState extends State<ExploreScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
   final MapController _mapController = MapController();
   late final AnimationController _cameraAnimationController;
@@ -52,7 +48,6 @@ class _ExploreScreenState extends State<ExploreScreen> with SingleTickerProvider
   String? _lastFittedMapKey;
   Object? _selectedDormId;
   bool _mapReady = false;
-  
 
   @override
   void initState() {
@@ -126,9 +121,7 @@ class _ExploreScreenState extends State<ExploreScreen> with SingleTickerProvider
   void _showDormDetails(Dorm dorm) {
     Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => DormDetailsScreen(dorm: dorm),
-      ),
+      MaterialPageRoute(builder: (_) => DormDetailsScreen(dorm: dorm)),
     );
   }
   // ------------------------------------------------------------
@@ -194,7 +187,9 @@ class _ExploreScreenState extends State<ExploreScreen> with SingleTickerProvider
   }
 
   void _handleCameraAnimation() {
-    if (!_mapReady || _animationStartCenter == null || _animationTargetCenter == null) {
+    if (!_mapReady ||
+        _animationStartCenter == null ||
+        _animationTargetCenter == null) {
       return;
     }
 
@@ -206,8 +201,8 @@ class _ExploreScreenState extends State<ExploreScreen> with SingleTickerProvider
       start.latitude + (target.latitude - start.latitude) * t,
       start.longitude + (target.longitude - start.longitude) * t,
     );
-    final zoom = _animationStartZoom +
-        (_animationTargetZoom - _animationStartZoom) * t;
+    final zoom =
+        _animationStartZoom + (_animationTargetZoom - _animationStartZoom) * t;
 
     _mapController.move(center, zoom);
   }
@@ -458,8 +453,7 @@ class _ExploreScreenState extends State<ExploreScreen> with SingleTickerProvider
                     children: [
                       // CARTO VOYAGER MAP TILES
                       TileLayer(
-                        urlTemplate:
-                            'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=${SupabaseConfig.cartoApiKey}',
+                        urlTemplate: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
                         maxZoom: 20,
                       ),
 
@@ -496,90 +490,98 @@ class _ExploreScreenState extends State<ExploreScreen> with SingleTickerProvider
                           ),
 
                           // DYNAMIC DORMITORY MARKERS
-                          ...locatedDorms.map(
-                            (dorm) {
-                              final isSelected = _selectedDormId == dorm.id;
+                          ...locatedDorms.map((dorm) {
+                            final isSelected = _selectedDormId == dorm.id;
 
-                              return Marker(
-                                point: LatLng(
-                                  dorm.latitude!.toDouble(),
-                                  dorm.longitude!.toDouble(),
-                                ),
-                                width: 180,
-                                height: isSelected ? 90 : 36,
-                                alignment: Alignment.bottomCenter,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  // Only the dorm selected from the listings is tappable.
-                                  // All other markers remain visible but do not respond to taps.
-                                  onTap: isSelected ? () => _showDormDetails(dorm) : null,
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    mainAxisAlignment: MainAxisAlignment.end,
-                                    children: [
-                                      if (isSelected)
-                                        Container(
-                                          constraints: const BoxConstraints(maxWidth: 165),
-                                          margin: const EdgeInsets.only(bottom: 5),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 6,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.white,
-                                            borderRadius: BorderRadius.circular(10),
-                                            border: Border.all(
-                                              color: AppColors.green900,
-                                              width: 1.2,
-                                            ),
-                                            boxShadow: const [
-                                              BoxShadow(
-                                                color: Color(0x33000000),
-                                                blurRadius: 6,
-                                                offset: Offset(0, 2),
-                                              ),
-                                            ],
-                                          ),
-                                          child: Text(
-                                            dorm.name,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                              color: AppColors.green900,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
+                            return Marker(
+                              point: LatLng(
+                                dorm.latitude!.toDouble(),
+                                dorm.longitude!.toDouble(),
+                              ),
+                              width: 180,
+                              height: isSelected ? 90 : 36,
+                              alignment: Alignment.bottomCenter,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                // Only the dorm selected from the listings is tappable.
+                                // All other markers remain visible but do not respond to taps.
+                                onTap: isSelected
+                                    ? () => _showDormDetails(dorm)
+                                    : null,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    if (isSelected)
+                                      Container(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 165,
                                         ),
-                                      AnimatedContainer(
-                                        duration: const Duration(milliseconds: 180),
-                                        width: isSelected ? 27 : 19,
-                                        height: isSelected ? 27 : 19,
+                                        margin: const EdgeInsets.only(
+                                          bottom: 5,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6,
+                                        ),
                                         decoration: BoxDecoration(
-                                          color: isSelected
-                                              ? AppColors.green500
-                                              : AppColors.green900,
-                                          shape: BoxShape.circle,
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
                                           border: Border.all(
-                                            color: Colors.white,
-                                            width: isSelected ? 4 : 3,
+                                            color: AppColors.green900,
+                                            width: 1.2,
                                           ),
                                           boxShadow: const [
                                             BoxShadow(
-                                              color: Color(0x44000000),
+                                              color: Color(0x33000000),
                                               blurRadius: 6,
                                               offset: Offset(0, 2),
                                             ),
                                           ],
                                         ),
+                                        child: Text(
+                                          dorm.name,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            color: AppColors.green900,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
                                       ),
-                                    ],
-                                  ),
+                                    AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 180,
+                                      ),
+                                      width: isSelected ? 27 : 19,
+                                      height: isSelected ? 27 : 19,
+                                      decoration: BoxDecoration(
+                                        color: isSelected
+                                            ? AppColors.green500
+                                            : AppColors.green900,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white,
+                                          width: isSelected ? 4 : 3,
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0x44000000),
+                                            blurRadius: 6,
+                                            offset: Offset(0, 2),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              );
-                            },
-                          ),
+                              ),
+                            );
+                          }),
                         ],
                       ),
 
@@ -803,36 +805,6 @@ class _ExploreScreenState extends State<ExploreScreen> with SingleTickerProvider
             child: const Text('Clear filters'),
           ),
         ],
-      ),
-    );
-  }
-}
-
-// ------------------------------------------------------------
-// DORMITORY LOCATION MARKER
-// ------------------------------------------------------------
-
-class _DormLocationMarker extends StatelessWidget {
-  const _DormLocationMarker();
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Container(
-        width: 19,
-        height: 19,
-        decoration: BoxDecoration(
-          color: AppColors.green900,
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: 3),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x44000000),
-              blurRadius: 6,
-              offset: Offset(0, 2),
-            ),
-          ],
-        ),
       ),
     );
   }
