@@ -31,6 +31,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   static const Color backgroundColor = Color(0xFFF5F7F3);
   static const Color primaryGreen = Color(0xFF405640);
   static const Color lightGreen = Color(0xFFE5EEE1);
+  static const Color landlordColor = Color(0xFF8A5A14);
 
   ProfileModel? _profile;
   bool _isLoading = true;
@@ -49,8 +50,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool get isStudent =>
       _profile?.isStudent ?? (widget.userRole == ProfileUserRole.student);
 
-  String get displayRole =>
-      _profile?.displayRole ?? (isStudent ? 'Student / Tenant' : 'Landlord');
+  /// Clear role label: "Tenant" or "Landlord".
+  String get displayRole => isStudent ? 'Tenant' : 'Landlord';
 
   @override
   void initState() {
@@ -247,6 +248,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Widget _buildRoleBadge() {
+    final color = isStudent ? primaryGreen : landlordColor;
+    final icon = isStudent ? Icons.school_rounded : Icons.key_rounded;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: Colors.white),
+          const SizedBox(width: 6),
+          Text(
+            displayRole.toUpperCase(),
+            style: const TextStyle(
+              fontSize: 12,
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildProfileCard() {
     return Container(
       width: double.infinity,
@@ -266,15 +296,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               color: primaryGreen,
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            displayRole,
-            style: const TextStyle(
-              fontSize: 14,
-              color: primaryGreen,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+          const SizedBox(height: 8),
+          _buildRoleBadge(),
           const SizedBox(height: 16),
           Row(
             children: [
