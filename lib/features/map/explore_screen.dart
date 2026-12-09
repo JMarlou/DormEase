@@ -24,6 +24,8 @@ class _ExploreScreenState extends State<ExploreScreen>
     with SingleTickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
   final MapController _mapController = MapController();
+  final ScrollController _listingsScrollController = ScrollController();
+  final Map<Object, GlobalKey> _dormCardKeys = {};
   late final AnimationController _cameraAnimationController;
   LatLng? _overviewCenter;
   double? _overviewZoom;
@@ -71,6 +73,7 @@ class _ExploreScreenState extends State<ExploreScreen>
     _cameraAnimationController.dispose();
     _searchController.dispose();
     _mapController.dispose();
+    _listingsScrollController.dispose();
     super.dispose();
   }
 
@@ -119,11 +122,25 @@ class _ExploreScreenState extends State<ExploreScreen>
   // ------------------------------------------------------------
 
   void _showDormDetails(Dorm dorm) {
-    Navigator.push(
+    Navigator.push<void>(
       context,
-      MaterialPageRoute(builder: (_) => DormDetailsScreen(dorm: dorm)),
+      MaterialPageRoute(
+        builder: (_) => DormDetailsScreen(
+          dorm: dorm,
+          onViewOnMap: () {
+            Navigator.pop(context);
+
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                _focusDormOnMap(dorm);
+              }
+            });
+          },
+        ),
+      ),
     );
   }
+
   // ------------------------------------------------------------
   // AUTOMATIC MAP FITTING
   // ------------------------------------------------------------
@@ -226,20 +243,20 @@ class _ExploreScreenState extends State<ExploreScreen>
     _animateMapTo(_campusLocation, 15);
   }
 
+  void _showMapOverview() {
+    setState(() {
+      _selectedDormId = null;
+    });
+
+    final overviewCenter = _overviewCenter ?? _campusLocation;
+    final overviewZoom = _overviewZoom ?? 15;
+    _animateMapTo(overviewCenter, overviewZoom);
+  }
+
+  // Called by the View on Maps action. Repeated requests for the same
+  // dorm keep the camera focused instead of toggling back to the overview.
   void _focusDormOnMap(Dorm dorm) {
     if (!_hasValidCoordinates(dorm)) return;
-
-    // Tapping the selected dorm again smoothly restores the all-dorm overview.
-    if (_selectedDormId == dorm.id) {
-      setState(() {
-        _selectedDormId = null;
-      });
-
-      final overviewCenter = _overviewCenter ?? _campusLocation;
-      final overviewZoom = _overviewZoom ?? 15;
-      _animateMapTo(overviewCenter, overviewZoom);
-      return;
-    }
 
     final location = LatLng(
       dorm.latitude!.toDouble(),
@@ -250,8 +267,33 @@ class _ExploreScreenState extends State<ExploreScreen>
       _selectedDormId = dorm.id;
     });
 
-    // Pan and zoom together with a gentle ease-in-out camera transition.
     _animateMapTo(location, 17.5);
+  }
+
+  // A second tap on the already-selected marker is the explicit action
+  // that returns the map to the all-dorm overview.
+  void _selectDormFromMap(Dorm dorm) {
+    if (!_hasValidCoordinates(dorm)) return;
+
+    if (_selectedDormId == dorm.id) {
+      _showMapOverview();
+      return;
+    }
+
+    _focusDormOnMap(dorm);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final cardContext = _dormCardKeys[dorm.id]?.currentContext;
+
+      if (cardContext != null && mounted) {
+        Scrollable.ensureVisible(
+          cardContext,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeInOut,
+          alignment: 0.2,
+        );
+      }
+    });
   }
 
   // ------------------------------------------------------------
@@ -271,15 +313,11 @@ class _ExploreScreenState extends State<ExploreScreen>
             bottom: false,
             child: Column(
               children: [
+                // Keep the page header and search bar fixed while the
+                // map and dorm listings scroll below them.
                 _buildHeader(),
                 _buildSearchBar(),
                 const SizedBox(height: 14),
-                _buildMap(dorms),
-                const SizedBox(height: 16),
-                _buildListingsHeader(dorms.length),
-                const SizedBox(height: 12),
-                _buildCategories(),
-                const SizedBox(height: 12),
                 Expanded(
                   child: RefreshIndicator(
                     color: AppColors.green900,
@@ -288,27 +326,35 @@ class _ExploreScreenState extends State<ExploreScreen>
                       await favoriteProvider.load();
                     },
                     child: ListView(
+                      controller: _listingsScrollController,
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.only(bottom: 24),
                       children: [
+                        _buildMap(dorms),
+                        const SizedBox(height: 16),
+                        _buildListingsHeader(dorms.length),
+                        const SizedBox(height: 12),
+                        _buildCategories(),
+                        const SizedBox(height: 12),
                         if (dormProvider.isLoading && dorms.isEmpty)
                           _buildLoading()
-                        else if (dormProvider.errorMessage != null &&
-                            dorms.isEmpty)
+                        else if (dormProvider.errorMessage != null && dorms.isEmpty)
                           _buildError()
                         else if (dorms.isEmpty)
                           _buildEmptyState()
                         else
                           ...dorms.map(
                             (dorm) => Padding(
+                              key: _dormCardKeys.putIfAbsent(
+                                dorm.id,
+                                () => GlobalKey(),
+                              ),
                               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                               child: DormCard(
                                 dorm: dorm,
-                                isFavorite: favoriteProvider.isFavorite(
-                                  dorm.id,
-                                ),
+                                isFavorite: favoriteProvider.isFavorite(dorm.id),
                                 onFavorite: () => favoriteProvider.toggle(dorm),
-                                onTap: () => _focusDormOnMap(dorm),
+                                onTap: () => _showDormDetails(dorm),
                               ),
                             ),
                           ),
@@ -424,6 +470,11 @@ class _ExploreScreenState extends State<ExploreScreen>
     final locatedDorms = dorms.where(_hasValidCoordinates).toList();
 
     _fitMapToDorms(locatedDorms);
+    const cartoKey = String.fromEnvironment('CARTO_API_KEY');
+
+debugPrint(
+  'CARTO KEY STATUS: ${cartoKey.isNotEmpty ? "PRESENT" : "MISSING"}',
+);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -434,7 +485,8 @@ class _ExploreScreenState extends State<ExploreScreen>
             borderRadius: BorderRadius.circular(20),
             child: SizedBox(
               // Keep the map just under half of the available screen height.
-              height: MediaQuery.sizeOf(context).height * 0.38,
+              height: (MediaQuery.sizeOf(context).height * 0.27)
+                  .clamp(180.0, 300.0),
               width: double.infinity,
               child: Stack(
                 children: [
@@ -452,10 +504,15 @@ class _ExploreScreenState extends State<ExploreScreen>
                     ),
                     children: [
                       // CARTO VOYAGER MAP TILES
-                      TileLayer(
-                        urlTemplate: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-                        maxZoom: 20,
-                      ),
+TileLayer(
+  urlTemplate:
+      'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png?key=$cartoKey',
+  maxZoom: 20,
+  userAgentPackageName: 'com.example.dormease',
+  errorTileCallback: (tile, error, stackTrace) {
+    debugPrint('CARTO TILE ERROR: $error');
+  },
+),
 
                       // CAMPUS AND DORM MARKERS
                       MarkerLayer(
@@ -505,9 +562,7 @@ class _ExploreScreenState extends State<ExploreScreen>
                                 behavior: HitTestBehavior.opaque,
                                 // Only the dorm selected from the listings is tappable.
                                 // All other markers remain visible but do not respond to taps.
-                                onTap: isSelected
-                                    ? () => _showDormDetails(dorm)
-                                    : null,
+                                onTap: () => _selectDormFromMap(dorm),
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   mainAxisAlignment: MainAxisAlignment.end,
