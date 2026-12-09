@@ -5,7 +5,7 @@ import 'package:dormease/core/constants/app_colors.dart';
 import 'package:dormease/core/constants/app_text.dart';
 import 'package:dormease/core/config/supabase_config.dart';
 import 'package:dormease/features/auth/register_screen.dart';
-import 'package:dormease/features/home/home_screen.dart';
+import 'package:dormease/features/auth/role_gate.dart';
 import 'package:dormease/features/widgets/custom_button.dart';
 import 'package:dormease/features/widgets/custom_text_field.dart';
 
@@ -55,7 +55,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
       Navigator.of(
         context,
-      ).pushReplacement(MaterialPageRoute(builder: (_) => const HomeScreen()));
+      ).pushReplacement(MaterialPageRoute(builder: (_) => const RoleGate()));
     } on AuthException catch (error) {
       _showMessage(error.message);
     } catch (error) {

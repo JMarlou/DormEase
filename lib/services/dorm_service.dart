@@ -139,6 +139,16 @@ class DormService {
       final contactNumber = record['contact_number']?.toString() ?? '';
       final firstRoom = rooms.isNotEmpty ? rooms.first : null;
 
+      // Starting price = cheapest room that actually has a price. Rooms with
+      // a missing/0 price are ignored so a full or unpriced unit can't make
+      // the whole dorm show ₱0.
+      final pricedRooms = rooms
+          .where((room) => room.monthlyPrice > 0)
+          .map((room) => room.monthlyPrice);
+      final startingPrice = pricedRooms.isEmpty
+          ? 0
+          : pricedRooms.reduce((a, b) => a < b ? a : b);
+
       final calculatedStatus = totalAvailable > 0
           ? DormStatus.available
           : DormStatus.fullyOccupied;
@@ -150,7 +160,7 @@ class DormService {
         name: record['name']?.toString() ?? '',
         category: 'Dormitory',
         roomType: firstRoom?.roomType ?? 'Not specified',
-        price: firstRoom?.monthlyPrice ?? 0,
+        price: startingPrice,
         rating: averageRating,
         reviewCount: ratings.length,
         distanceM: _calculateDistance(

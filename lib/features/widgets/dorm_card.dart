@@ -178,7 +178,7 @@ class _RoomPrices extends StatelessWidget {
       runSpacing: 3,
       children: dorm.rooms.map((room) {
         return Text(
-          '${room.roomType}: ${formatPeso(room.monthlyPrice)}',
+          '${room.roomType}: ${room.hasPrice ? formatPeso(room.monthlyPrice) : kPriceUnavailable}',
           style: AppText.caption.copyWith(
             color: AppColors.green900,
             fontWeight: FontWeight.w600,

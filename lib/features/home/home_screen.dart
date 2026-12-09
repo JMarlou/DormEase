@@ -4,6 +4,7 @@ import 'package:dormease/core/constants/app_colors.dart';
 import 'package:dormease/core/constants/app_text.dart';
 import 'package:dormease/core/models/dorm_model.dart';
 import 'package:dormease/core/models/notification_model.dart';
+import 'package:dormease/features/auth/auth_actions.dart';
 import 'package:dormease/features/favorites/saved_screen.dart';
 import 'package:dormease/features/inquiries/inquiries_screen.dart';
 import 'package:dormease/features/notifications/notifications_screen.dart';
@@ -71,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _budget == null ||
           d.rooms.any((room) {
             final price = room.monthlyPrice;
+            if (price <= 0) return false; // unpriced rooms match no budget
 
             return switch (_budget) {
               0 => price < 2000,
@@ -120,7 +122,10 @@ class _HomeScreenState extends State<HomeScreen> {
         1 => ExploreScreen(initialSearchQuery: _homeSearchController.text),
         2 => const SavedScreen(),
         3 => const InquiriesScreen(),
-        _ => const ProfileScreen(userRole: ProfileUserRole.student),
+        _ => ProfileScreen(
+          userRole: ProfileUserRole.student,
+          onLogout: () => signOutAndGoToLogin(context),
+        ),
       },
       bottomNavigationBar: ListenableBuilder(
         listenable: inquiryProvider,

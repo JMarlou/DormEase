@@ -15,6 +15,13 @@ String formatPeso(int amount) {
   return '₱$buffer';
 }
 
+/// Shown instead of ₱0 when a room or dorm has no usable price yet.
+const String kPriceUnavailable = 'Price unavailable';
+
+/// 3500 -> '₱3,500 / month'; 0 (or missing) -> 'Price unavailable'.
+String formatMonthlyPrice(int amount) =>
+    amount > 0 ? '${formatPeso(amount)} / month' : kPriceUnavailable;
+
 /// Today / Yesterday / Nov 26
 String relativeDay(DateTime date) {
   final now = DateTime.now();

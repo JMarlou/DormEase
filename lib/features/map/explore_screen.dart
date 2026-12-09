@@ -97,7 +97,12 @@ class _ExploreScreenState extends State<ExploreScreen>
           dorm.rooms.any((room) => room.roomType == category);
 
       return matchesSearch && matchesCategory;
-    }).toList()..sort((a, b) => a.price.compareTo(b.price));
+    }).toList()
+      ..sort((a, b) {
+        // Dorms without a price go last instead of sorting first as ₱0.
+        if (a.hasPrice != b.hasPrice) return a.hasPrice ? -1 : 1;
+        return a.price.compareTo(b.price);
+      });
   }
 
   // ------------------------------------------------------------
