@@ -2,10 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:dormease/core/constants/app_colors.dart';
 import 'package:dormease/core/constants/app_text.dart';
-import 'package:dormease/core/data/jeepney_routes.dart';
 import 'package:dormease/core/models/poi_model.dart';
-import 'package:dormease/features/analysis/dorm_market_analysis.dart';
 import 'package:dormease/features/analysis/location_insights.dart';
+import 'package:dormease/features/analysis/ml/price_model_analysis.dart';
 
 /// A student's personal "near…" choices for the Rent tab.
 ///
@@ -15,8 +14,6 @@ class NearFilter {
   const NearFilter({
     this.places = const {},
     this.maxWalkMinutes = 10,
-    this.destination,
-    this.maxCommuteMinutes = 30,
     this.bestValueFirst = false,
   });
 
@@ -24,29 +21,19 @@ class NearFilter {
   final Set<PoiCategory> places;
   final int maxWalkMinutes;
 
-  /// Where they ride to regularly; must be within [maxCommuteMinutes].
-  final TransitDestination? destination;
-  final int maxCommuteMinutes;
-
   /// Sort by the rent model's value (listed vs expected) instead of price.
   final bool bestValueFirst;
 
-  bool get filtersLocation => places.isNotEmpty || destination != null;
-  int get activeCount =>
-      places.length + (destination == null ? 0 : 1) + (bestValueFirst ? 1 : 0);
+  bool get filtersLocation => places.isNotEmpty;
+  int get activeCount => places.length + (bestValueFirst ? 1 : 0);
 
   NearFilter copyWith({
     Set<PoiCategory>? places,
     int? maxWalkMinutes,
-    TransitDestination? destination,
-    bool clearDestination = false,
-    int? maxCommuteMinutes,
     bool? bestValueFirst,
   }) => NearFilter(
     places: places ?? this.places,
     maxWalkMinutes: maxWalkMinutes ?? this.maxWalkMinutes,
-    destination: clearDestination ? null : destination ?? this.destination,
-    maxCommuteMinutes: maxCommuteMinutes ?? this.maxCommuteMinutes,
     bestValueFirst: bestValueFirst ?? this.bestValueFirst,
   );
 
@@ -58,10 +45,6 @@ class NearFilter {
     for (final c in places) {
       final near = at.nearest[c];
       if (near == null || near.walkMinutes > maxWalkMinutes) return false;
-    }
-    final d = destination;
-    if (d != null && at.commuteTo(d).totalMinutes > maxCommuteMinutes) {
-      return false;
     }
     return true;
   }
@@ -120,7 +103,7 @@ class _NearFilterSheetState extends State<_NearFilterSheet> {
             Text('Find a dorm near…', style: AppText.sectionTitle),
             const SizedBox(height: 4),
             const Text(
-              'Walking and jeepney times are estimates.',
+              'Walking times are estimates from straight-line distance.',
               style: AppText.caption,
             ),
             const SizedBox(height: 18),
@@ -156,37 +139,6 @@ class _NearFilterSheetState extends State<_NearFilterSheet> {
               ),
             const SizedBox(height: 18),
 
-            // ---- jeepney commute ----
-            Text('I commute by jeepney to', style: AppText.label),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ChoiceChip(
-                  label: const Text('Nowhere regular'),
-                  selected: _f.destination == null,
-                  onSelected: (_) =>
-                      setState(() => _f = _f.copyWith(clearDestination: true)),
-                ),
-                for (final d in kDestinations)
-                  ChoiceChip(
-                    label: Text(d.label),
-                    selected: _f.destination?.id == d.id,
-                    onSelected: (_) =>
-                        setState(() => _f = _f.copyWith(destination: d)),
-                  ),
-              ],
-            ),
-            if (_f.destination != null)
-              _MinutesSlider(
-                label: 'Max door-to-door',
-                value: _f.maxCommuteMinutes,
-                min: 15,
-                max: 60,
-                onChanged: (v) =>
-                    setState(() => _f = _f.copyWith(maxCommuteMinutes: v)),
-              ),
             const SizedBox(height: 10),
 
             // ---- sort ----
@@ -283,8 +235,8 @@ IconData poiIcon(PoiCategory c) => switch (c) {
   PoiCategory.internet => Icons.print_outlined,
 };
 
-/// Small facts under a dorm card: price badge, walk to the jeepney, the
-/// commute to the student's destination and walks to their picked places.
+/// Small facts under a dorm card: price badge and walking times to the
+/// places the student picked.
 class DormInsightStrip extends StatelessWidget {
   const DormInsightStrip({
     super.key,
@@ -314,28 +266,11 @@ class DormInsightStrip extends StatelessWidget {
     }
     final at = location;
     if (at != null) {
-      chips.add(
-        _Chip(
-          icon: Icons.directions_walk_rounded,
-          text: '≈${at.walkMinutesToStop} min to jeep',
-        ),
-      );
-      final dest = filter.destination;
-      if (dest != null) {
-        final c = at.commuteTo(dest);
-        chips.add(
-          _Chip(
-            icon: Icons.directions_bus_outlined,
-            text: '≈${c.totalMinutes} min to ${dest.label}',
-          ),
-        );
-      }
       for (final p in filter.places) {
-        if (p == PoiCategory.transport) continue; // already shown
         final near = at.nearest[p];
         if (near == null) continue;
         chips.add(
-          _Chip(icon: poiIcon(p), text: '${near.walkMinutes} min'),
+          _Chip(icon: poiIcon(p), text: '≈${near.walkMinutes} min walk'),
         );
       }
     }

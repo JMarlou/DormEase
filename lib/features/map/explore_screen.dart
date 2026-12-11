@@ -11,7 +11,8 @@ import 'package:dormease/providers/dorm_provider.dart';
 import 'package:dormease/providers/favorite_provider.dart';
 import 'package:dormease/features/dorm_details/dorm_details_screen.dart';
 import 'package:dormease/features/analysis/analysis_view.dart';
-import 'package:dormease/features/analysis/dorm_market_analysis.dart';
+import 'package:dormease/features/analysis/ml/price_model_analysis.dart';
+import 'package:dormease/features/analysis/price_model_view.dart';
 import 'package:dormease/features/analysis/location_insights.dart';
 import 'package:dormease/features/search/near_filter.dart';
 
@@ -52,7 +53,8 @@ class _ExploreScreenState extends State<ExploreScreen>
   int _selectedCategory = 0;
 
   /// Listings (map + cards) or Analysis (market snapshot of the same results).
-  bool _showAnalysis = false;
+  _RentView _view = _RentView.listings;
+  bool get _showAnalysis => _view != _RentView.listings;
 
   /// The student's "near…" picks and value sort.
   NearFilter _near = const NearFilter();
@@ -68,7 +70,7 @@ class _ExploreScreenState extends State<ExploreScreen>
     _derivedFor = all;
     _locations = LocationIndex.build(all);
     // Value is judged against the whole market, not just the filtered list.
-    _bestDeals = DormMarketAnalysis.from(
+    _bestDeals = PriceModelAnalysis.from(
       all,
       campusLatitude: _campusLocation.latitude,
       campusLongitude: _campusLocation.longitude,
@@ -177,7 +179,7 @@ class _ExploreScreenState extends State<ExploreScreen>
           onViewOnMap: () {
             Navigator.pop(context);
             // Opened from Analysis: bring the (hidden) map back first.
-            if (_showAnalysis) _setAnalysis(false);
+            if (_showAnalysis) _setView(_RentView.listings);
 
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted) {
@@ -392,16 +394,28 @@ class _ExploreScreenState extends State<ExploreScreen>
                           const SizedBox(height: 10),
                           _buildNearRow(),
                           const SizedBox(height: 16),
-                          AnalysisView(
-                            dorms: dorms,
-                            isLoading: dormProvider.isLoading,
-                            errorMessage: dormProvider.errorMessage,
-                            onRetry: dormProvider.load,
-                            onOpenDorm: _showDormDetails,
-                            filterLabel: _analysisFilterLabel,
-                            campusLatitude: _campusLocation.latitude,
-                            campusLongitude: _campusLocation.longitude,
-                          ),
+                          if (_view == _RentView.analysis)
+                            AnalysisView(
+                              dorms: dorms,
+                              isLoading: dormProvider.isLoading,
+                              errorMessage: dormProvider.errorMessage,
+                              onRetry: dormProvider.load,
+                              onOpenDorm: _showDormDetails,
+                              filterLabel: _analysisFilterLabel,
+                              campusLatitude: _campusLocation.latitude,
+                              campusLongitude: _campusLocation.longitude,
+                            )
+                          else
+                            PriceModelView(
+                              dorms: dorms,
+                              isLoading: dormProvider.isLoading,
+                              errorMessage: dormProvider.errorMessage,
+                              onRetry: dormProvider.load,
+                              onOpenDorm: _showDormDetails,
+                              filterLabel: _analysisFilterLabel,
+                              campusLatitude: _campusLocation.latitude,
+                              campusLongitude: _campusLocation.longitude,
+                            ),
                         ] else ...[
                         const SizedBox(height: 16),
                         _buildListingsHeader(dorms.length),
@@ -825,11 +839,9 @@ TileLayer(
       if (_near.places.isNotEmpty)
         '${_near.places.map((p) => p.label.split(' ').first).join(', ')} '
             '≤${_near.maxWalkMinutes} min walk',
-      if (_near.destination != null)
-        '${_near.destination!.label} ≤${_near.maxCommuteMinutes} min',
       if (_near.bestValueFirst) 'best value first',
     ];
-    return parts.isEmpty ? 'Near…  jeepney, laundry, food' : parts.join(' · ');
+    return parts.isEmpty ? 'Near…  jeepney stop, laundry, food' : parts.join(' · ');
   }
 
   /// Opens the "near…" sheet; shows a one-line summary when active.
@@ -909,14 +921,20 @@ TileLayer(
             _ViewToggleOption(
               icon: Icons.map_outlined,
               label: 'Listings',
-              selected: !_showAnalysis,
-              onTap: () => _setAnalysis(false),
+              selected: _view == _RentView.listings,
+              onTap: () => _setView(_RentView.listings),
             ),
             _ViewToggleOption(
               icon: Icons.insights_rounded,
               label: 'Analysis',
-              selected: _showAnalysis,
-              onTap: () => _setAnalysis(true),
+              selected: _view == _RentView.analysis,
+              onTap: () => _setView(_RentView.analysis),
+            ),
+            _ViewToggleOption(
+              icon: Icons.functions_rounded,
+              label: 'Price model',
+              selected: _view == _RentView.priceModel,
+              onTap: () => _setView(_RentView.priceModel),
             ),
           ],
         ),
@@ -924,9 +942,9 @@ TileLayer(
     );
   }
 
-  void _setAnalysis(bool value) {
-    if (_showAnalysis == value) return;
-    setState(() => _showAnalysis = value);
+  void _setView(_RentView view) {
+    if (_view == view) return;
+    setState(() => _view = view);
     if (_listingsScrollController.hasClients) {
       _listingsScrollController.jumpTo(0);
     }
@@ -1134,7 +1152,14 @@ class _ViewToggleOption extends StatelessWidget {
               children: [
                 Icon(icon, size: 17, color: color),
                 const SizedBox(width: 6),
-                Text(label, style: AppText.label.copyWith(color: color)),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.label.copyWith(color: color),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1191,3 +1216,6 @@ class _MapControlButton extends StatelessWidget {
     );
   }
 }
+
+/// What the Rent tab shows under the search bar.
+enum _RentView { listings, analysis, priceModel }

@@ -1,9 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:dormease/core/models/dorm_model.dart';
-import 'package:dormease/features/analysis/location_insights.dart';
-import 'package:dormease/features/analysis/ml/linear_regression.dart';
-import 'package:dormease/features/analysis/ml/rent_model.dart';
 
 // Port of the "DormEase Analytics Tab" notebook (Fundamentals of Data
 // Science, CS-3202) to Dart, so the app computes the same numbers live from
@@ -30,7 +27,6 @@ class RoomListing {
     required this.vacantSlots,
     required this.amenities,
     required this.distanceM,
-    this.jeepStopMeters,
   });
 
   final Dorm dorm;
@@ -43,17 +39,6 @@ class RoomListing {
 
   /// Straight-line distance to campus; null when the dorm has no coordinates.
   final double? distanceM;
-
-  /// Straight-line distance to the nearest stop on the jeepney route.
-  final double? jeepStopMeters;
-
-  RentModelInput get modelInput => RentModelInput(
-    roomType: roomType,
-    amenityCount: amenities.length,
-    campusMeters: distanceM,
-    jeepStopMeters: jeepStopMeters,
-    price: price,
-  );
 
   bool get hasPrice => price > 0;
   bool get isVacant => vacantSlots > 0;
@@ -100,32 +85,6 @@ class TypePriceStat {
   final int count;
 }
 
-enum PriceBadge { goodDeal, fair, pricey }
-
-extension PriceBadgeLabel on PriceBadge {
-  String get label => switch (this) {
-    PriceBadge.goodDeal => 'Good deal',
-    PriceBadge.fair => 'Fair price',
-    PriceBadge.pricey => 'Pricey',
-  };
-}
-
-/// A room's listed rent compared with what its features predict.
-class FairPrice {
-  const FairPrice({
-    required this.listing,
-    required this.expected,
-    required this.badge,
-  });
-
-  final RoomListing listing;
-  final int expected;
-  final PriceBadge badge;
-
-  /// -0.25 means listed 25% below expected.
-  double get delta => expected == 0 ? 0 : (listing.price - expected) / expected;
-}
-
 // ============================================================
 // SNAPSHOT
 // ============================================================
@@ -148,11 +107,6 @@ class DormMarketAnalysis {
     required this.amenityCounts,
     required this.typePrices,
     required this.medianRentByAmenityCount,
-    required this.fairPrices,
-    required this.modelRSquared,
-    required this.modelCv,
-    required this.modelEffects,
-    required this.topDeals,
     required this.findings,
   });
 
@@ -173,11 +127,6 @@ class DormMarketAnalysis {
     amenityCounts: [],
     typePrices: [],
     medianRentByAmenityCount: {},
-    fairPrices: [],
-    modelRSquared: null,
-    modelCv: null,
-    modelEffects: [],
-    topDeals: [],
     findings: [],
   );
 
@@ -203,27 +152,6 @@ class DormMarketAnalysis {
   final List<TypePriceStat> typePrices;
   final Map<int, int> medianRentByAmenityCount;
 
-  // 3.4 Fair price
-  final List<FairPrice> fairPrices;
-  final double? modelRSquared;
-
-  /// 5-fold cross-validated accuracy (null when too few rooms to fit).
-  final RegressionMetrics? modelCv;
-
-  /// What the model learned, biggest effects first.
-  final List<RentEffect> modelEffects;
-
-  /// Best-priced room (lowest listed-vs-expected) for each dorm.
-  Map<String, FairPrice> get bestDealByDorm {
-    final out = <String, FairPrice>{};
-    for (final f in fairPrices) {
-      final id = f.listing.dorm.id;
-      final cur = out[id];
-      if (cur == null || f.delta < cur.delta) out[id] = f;
-    }
-    return out;
-  }
-  final List<FairPrice> topDeals;
 
   // 3.5 Summary
   final List<String> findings;
@@ -233,24 +161,6 @@ class DormMarketAnalysis {
   int get fullDorms => dormCount - dormsWithVacancy;
   double get vacancyShare => dormCount == 0 ? 0 : dormsWithVacancy / dormCount;
 
-  int badgeCount(PriceBadge badge) =>
-      fairPrices.where((f) => f.badge == badge).length;
-
-  int get goodDealsWithVacancy => fairPrices
-      .where((f) => f.badge == PriceBadge.goodDeal && f.listing.isVacant)
-      .length;
-
-  /// Price badge for one room of a dorm (for future room cards, rec. #1).
-  PriceBadge? badgeFor(String dormId, String roomType, int price) {
-    for (final f in fairPrices) {
-      if (f.listing.dorm.id == dormId &&
-          f.listing.roomType == roomType &&
-          f.listing.price == price) {
-        return f.badge;
-      }
-    }
-    return null;
-  }
 
   factory DormMarketAnalysis.from(
     List<Dorm> dorms, {
@@ -314,16 +224,6 @@ class DormMarketAnalysis {
         ),
     ]..sort((a, b) => a.median.compareTo(b.median));
 
-    // ---- 3.4 fair price ----
-    final model = RentModel.fit([for (final r in priced) r.modelInput]);
-    final fairPrices = [
-      for (final r in priced) _badge(r, model.predict(r.modelInput)),
-    ];
-    final topDeals =
-        fairPrices
-            .where((f) => f.badge == PriceBadge.goodDeal && f.listing.isVacant)
-            .toList()
-          ..sort((a, b) => a.delta.compareTo(b.delta));
 
     final snapshot = DormMarketAnalysis(
       dormCount: dorms.length,
@@ -349,11 +249,6 @@ class DormMarketAnalysis {
       medianRentByAmenityCount: {
         for (final e in pricesByAmenityCount.entries) e.key: _median(e.value),
       },
-      fairPrices: fairPrices,
-      modelRSquared: model.fitMetrics?.rSquared.clamp(0.0, 1.0).toDouble(),
-      modelCv: model.cvMetrics,
-      modelEffects: model.effects,
-      topDeals: topDeals.take(5).toList(),
       findings: const [],
     );
     return snapshot._withFindings();
@@ -396,15 +291,6 @@ class DormMarketAnalysis {
       );
     }
 
-    final deals = badgeCount(PriceBadge.goodDeal);
-    if (deals > 0) {
-      out.add(
-        '$deals ${deals == 1 ? 'room is' : 'rooms are'} priced more than 10% '
-        'below what their features suggest; $goodDealsWithVacancy still '
-        '${goodDealsWithVacancy == 1 ? 'has' : 'have'} vacancies.',
-      );
-    }
-
     if (fullDorms > 0) {
       out.add(
         '$fullDorms ${fullDorms == 1 ? 'dorm is' : 'dorms are'} fully booked.',
@@ -428,11 +314,6 @@ class DormMarketAnalysis {
       amenityCounts: amenityCounts,
       typePrices: typePrices,
       medianRentByAmenityCount: medianRentByAmenityCount,
-      fairPrices: fairPrices,
-      modelRSquared: modelRSquared,
-      modelCv: modelCv,
-      modelEffects: modelEffects,
-      topDeals: topDeals,
       findings: out,
     );
   }
@@ -450,7 +331,6 @@ class DormMarketAnalysis {
     final rows = <RoomListing>[];
     for (final dorm in dorms) {
       final distance = _distance(dorm, campusLat, campusLon);
-      final jeep = DormLocationInsights.forDorm(dorm, pois: const [])?.metersToStop;
       if (dorm.rooms.isEmpty) {
         rows.add(
           RoomListing(
@@ -462,7 +342,6 @@ class DormMarketAnalysis {
                 : (dorm.roomsLeft > 0 ? dorm.roomsLeft : 1),
             amenities: _cleanAmenities(dorm.amenities),
             distanceM: distance,
-            jeepStopMeters: jeep,
           ),
         );
         continue;
@@ -476,7 +355,6 @@ class DormMarketAnalysis {
             vacantSlots: room.availableSlots,
             amenities: _cleanAmenities(room.amenities),
             distanceM: distance,
-            jeepStopMeters: jeep,
           ),
         );
       }
@@ -568,18 +446,6 @@ class DormMarketAnalysis {
     return sxy / math.sqrt(sxx * syy);
   }
 
-  static FairPrice _badge(RoomListing r, int expected) {
-    final delta = expected == 0 ? 0.0 : (r.price - expected) / expected;
-    return FairPrice(
-      listing: r,
-      expected: expected,
-      badge: delta < -0.10
-          ? PriceBadge.goodDeal
-          : delta > 0.10
-          ? PriceBadge.pricey
-          : PriceBadge.fair,
-    );
-  }
 }
 
 // ============================================================

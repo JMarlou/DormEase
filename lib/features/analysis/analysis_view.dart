@@ -5,11 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:dormease/core/constants/app_colors.dart';
 import 'package:dormease/core/constants/app_text.dart';
 import 'package:dormease/core/models/dorm_model.dart';
+import 'package:dormease/features/analysis/analysis_widgets.dart';
 import 'package:dormease/features/analysis/dorm_market_analysis.dart';
 
 /// Analysis tab of the Rent screen, following the "DormEase Analytics Tab"
 /// notebook: market snapshot -> statistics dashboard -> price drivers ->
-/// fair-price check -> top deals -> key findings.
+/// key findings. Descriptive only; the regression (fair-price check) lives in
+/// the separate Price model view.
 ///
 /// A plain (non-scrolling) column so it sits inside the Rent tab's ListView
 /// under the same search box and category chips. All numbers come from
@@ -41,9 +43,9 @@ class AnalysisView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (isLoading && dorms.isEmpty) return const _StateMessage.loading();
+    if (isLoading && dorms.isEmpty) return const AnalysisStateMessage.loading();
     if (errorMessage != null && dorms.isEmpty) {
-      return _StateMessage(
+      return AnalysisStateMessage(
         icon: Icons.cloud_off_rounded,
         title: 'Unable to load dorms',
         body: 'The analysis needs listings to work with.',
@@ -58,7 +60,7 @@ class AnalysisView extends StatelessWidget {
       campusLongitude: campusLongitude,
     );
     if (a.isEmpty) {
-      return const _StateMessage(
+      return const AnalysisStateMessage(
         icon: Icons.insights_rounded,
         title: 'Nothing to analyse',
         body: 'No dorms match your search. Try another search or category.',
@@ -79,23 +81,23 @@ class AnalysisView extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(child: left),
-                        const SizedBox(width: _gap),
+                        const SizedBox(width: kAnalysisGap),
                         Expanded(child: right),
                       ],
                     )
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [left, const SizedBox(height: _gap), right],
+                      children: [left, const SizedBox(height: kAnalysisGap), right],
                     );
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // 3.1 Market snapshot
-                  _SectionHeading(
+                  AnalysisHeading(
                     title: 'Market snapshot',
                     subtitle:
-                        '${a.dormCount} ${_plural(a.dormCount, 'dorm')} · '
+                        '${a.dormCount} ${pluralize(a.dormCount, 'dorm')} · '
                         '${a.roomCount} room '
                         '${a.roomCount == 1 ? 'listing' : 'listings'}'
                         '${filterLabel == null ? '' : ' · $filterLabel'}',
@@ -103,7 +105,7 @@ class AnalysisView extends StatelessWidget {
                   _KpiGrid(analysis: a, columns: wide ? 4 : 2),
 
                   // 3.2 Statistics dashboard
-                  const _SectionHeading(
+                  const AnalysisHeading(
                     title: 'Statistics dashboard',
                     subtitle: 'Supply, rent, distance and amenities',
                   ),
@@ -111,7 +113,7 @@ class AnalysisView extends StatelessWidget {
                     _VacantBedsCard(analysis: a),
                     _RentHistogramCard(analysis: a),
                   ),
-                  const SizedBox(height: _gap),
+                  const SizedBox(height: kAnalysisGap),
                   pair(
                     _RentDistanceCard(analysis: a, types: types),
                     _AmenitiesCard(analysis: a),
@@ -119,28 +121,16 @@ class AnalysisView extends StatelessWidget {
 
                   // 3.3 What drives price?
                   if (a.typePrices.isNotEmpty) ...[
-                    const _SectionHeading(
+                    const AnalysisHeading(
                       title: 'What drives price?',
                       subtitle: 'Rent by room type and by amenities',
                     ),
                     _PriceDriversCard(analysis: a, types: types),
                   ],
 
-                  // 3.4 Fair-price analysis
-                  if (a.fairPrices.isNotEmpty) ...[
-                    const _SectionHeading(
-                      title: 'Fair-price check',
-                      subtitle: 'Listed rent vs. what the room’s features suggest',
-                    ),
-                    pair(
-                      _FairPriceCard(analysis: a),
-                      _TopDealsCard(analysis: a, onOpenDorm: onOpenDorm),
-                    ),
-                  ],
-
                   // 3.5 Summary
                   if (a.findings.isNotEmpty) ...[
-                    const _SectionHeading(
+                    const AnalysisHeading(
                       title: 'Key findings',
                       subtitle: 'What this means when choosing a dorm',
                     ),
@@ -156,10 +146,6 @@ class AnalysisView extends StatelessWidget {
     );
   }
 }
-
-const double _gap = 12;
-
-String _plural(int n, String word) => n == 1 ? word : '${word}s';
 
 /// Stable colour per room type, cheapest type darkest.
 Color _typeColor(String type, List<String> types) {
@@ -188,19 +174,19 @@ class _KpiGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = analysis;
     final tiles = [
-      _KpiTile(
+      AnalysisKpiTile(
         icon: Icons.meeting_room_outlined,
         label: 'Dorms with vacancy',
         value: '${a.dormsWithVacancy} of ${a.dormCount}',
         detail: '${(a.vacancyShare * 100).round()}% still open',
       ),
-      _KpiTile(
+      AnalysisKpiTile(
         icon: Icons.bed_outlined,
         label: 'Vacant beds',
         value: '${a.vacantBeds}',
-        detail: 'across ${a.roomCount} ${_plural(a.roomCount, 'room')}',
+        detail: 'across ${a.roomCount} ${pluralize(a.roomCount, 'room')}',
       ),
-      _KpiTile(
+      AnalysisKpiTile(
         icon: Icons.payments_outlined,
         label: 'Typical rent',
         value: a.hasPrices ? formatPeso(a.medianRent) : '—',
@@ -209,7 +195,7 @@ class _KpiGrid extends StatelessWidget {
                   '${formatPesoShort(a.maxRent)}'
             : 'No prices listed',
       ),
-      _KpiTile(
+      AnalysisKpiTile(
         icon: Icons.directions_walk_rounded,
         label: 'Avg. distance',
         value: a.averageDistanceM == null
@@ -223,69 +209,15 @@ class _KpiGrid extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = (constraints.maxWidth - _gap * (columns - 1)) / columns;
+        final width = (constraints.maxWidth - kAnalysisGap * (columns - 1)) / columns;
         return Wrap(
-          spacing: _gap,
-          runSpacing: _gap,
+          spacing: kAnalysisGap,
+          runSpacing: kAnalysisGap,
           children: [
             for (final t in tiles) SizedBox(width: width, child: t),
           ],
         );
       },
-    );
-  }
-}
-
-class _KpiTile extends StatelessWidget {
-  const _KpiTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.detail,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final String detail;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: _cardDecoration,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              _IconBadge(icon: icon),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  label,
-                  style: AppText.smallLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(value, style: AppText.price.copyWith(fontSize: 20)),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            detail,
-            style: AppText.caption,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
     );
   }
 }
@@ -304,16 +236,16 @@ class _VacantBedsCard extends StatelessWidget {
     final rows = analysis.vacantBedsByType.where((s) => s.count > 0).toList();
     final max = rows.fold<int>(0, (m, s) => math.max(m, s.count));
 
-    return _ChartCard(
+    return AnalysisCard(
       title: 'Vacant beds by room type',
       subtitle: '${analysis.vacantBeds} open '
-          '${_plural(analysis.vacantBeds, 'bed')}',
+          '${pluralize(analysis.vacantBeds, 'bed')}',
       child: rows.isEmpty
-          ? const _NoData('No vacant beds right now.')
+          ? const AnalysisNoData('No vacant beds right now.')
           : Column(
               children: [
                 for (final s in rows)
-                  _HBar(
+                  AnalysisHBar(
                     label: s.label,
                     fraction: max == 0 ? 0 : s.count / max,
                     trailing: '${s.count}',
@@ -339,13 +271,13 @@ class _RentHistogramCard extends StatelessWidget {
     final max = bins.fold<int>(0, (m, b) => math.max(m, b.count));
     final median = analysis.medianRent;
 
-    return _ChartCard(
+    return AnalysisCard(
       title: 'Monthly rent',
       subtitle: analysis.hasPrices
           ? 'Median ${formatPeso(median)} · rooms per price band'
           : 'No prices listed',
       child: bins.isEmpty
-          ? const _NoData('No priced rooms yet.')
+          ? const AnalysisNoData('No priced rooms yet.')
           : SizedBox(
               height: 150,
               child: Row(
@@ -439,13 +371,13 @@ class _RentDistanceCard extends StatelessWidget {
     final shownTypes = {for (final p in points) p.roomType}.toList()
       ..sort((a, b) => types.indexOf(a).compareTo(types.indexOf(b)));
 
-    return _ChartCard(
+    return AnalysisCard(
       title: 'Rent vs. distance',
       subtitle: r == null
           ? 'Each dot is a room'
           : 'r ≈ ${r.toStringAsFixed(2)} · ${_strength(r)}',
       child: points.length < 2
-          ? const _NoData('Needs dorms with map locations.')
+          ? const AnalysisNoData('Needs dorms with map locations.')
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -465,7 +397,7 @@ class _RentDistanceCard extends StatelessWidget {
                   runSpacing: 4,
                   children: [
                     for (final t in shownTypes)
-                      _Legend(color: _typeColor(t, types), text: t),
+                      AnalysisLegend(color: _typeColor(t, types), text: t),
                   ],
                 ),
               ],
@@ -571,15 +503,15 @@ class _AmenitiesCard extends StatelessWidget {
     final rows = analysis.amenityCounts.take(7).toList();
     final total = analysis.roomCount;
 
-    return _ChartCard(
+    return AnalysisCard(
       title: 'Amenities',
       subtitle: 'Rooms that list each, out of $total',
       child: rows.isEmpty
-          ? const _NoData('No amenities listed yet.')
+          ? const AnalysisNoData('No amenities listed yet.')
           : Column(
               children: [
                 for (final s in rows)
-                  _HBar(
+                  AnalysisHBar(
                     label: _amenityName(s.label),
                     icon: _amenityIcon(s.label),
                     fraction: total == 0 ? 0 : s.count / total,
@@ -628,7 +560,7 @@ class _PriceDriversCard extends StatelessWidget {
     final byAmenities = analysis.medianRentByAmenityCount.entries.toList()
       ..sort((a, b) => a.key.compareTo(b.key));
 
-    return _ChartCard(
+    return AnalysisCard(
       title: 'Rent by room type',
       subtitle: 'Bar = cheapest to priciest · dot = median',
       child: Column(
@@ -645,7 +577,7 @@ class _PriceDriversCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           '${s.roomType} · ${s.count} '
-                          '${_plural(s.count, 'room')}',
+                          '${pluralize(s.count, 'room')}',
                           style: AppText.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -683,7 +615,7 @@ class _PriceDriversCard extends StatelessWidget {
               runSpacing: 8,
               children: [
                 for (final e in byAmenities)
-                  _Pill(
+                  AnalysisPill(
                     text: '${e.key} → ${formatPesoShort(e.value)}',
                     icon: Icons.checklist_rounded,
                   ),
@@ -773,222 +705,6 @@ class _RangeStrip extends StatelessWidget {
 }
 
 // ============================================================
-// 3.4 FAIR PRICE
-// ============================================================
-
-const _badgeColors = {
-  PriceBadge.goodDeal: (AppColors.available, AppColors.availableBg),
-  PriceBadge.fair: (AppColors.green700, AppColors.surfaceGreen),
-  PriceBadge.pricey: (AppColors.fullyOccupied, AppColors.fullyOccupiedBg),
-};
-
-class _FairPriceCard extends StatelessWidget {
-  const _FairPriceCard({required this.analysis});
-
-  final DormMarketAnalysis analysis;
-
-  @override
-  Widget build(BuildContext context) {
-    final a = analysis;
-    final total = a.fairPrices.length;
-    final r2 = a.modelRSquared;
-    final cv = a.modelCv;
-
-    return _ChartCard(
-      title: 'Price badges',
-      subtitle: cv != null
-          ? 'Predicts unseen rooms within ±${formatPeso(cv.mae.round())} on '
-                'average (5-fold CV)'
-          : r2 == null
-          ? 'Compared with the typical rent for the room type'
-          : 'Model explains ${(r2 * 100).round()}% of rent variation',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: SizedBox(
-              height: 18,
-              child: Row(
-                children: [
-                  for (final b in PriceBadge.values)
-                    if (a.badgeCount(b) > 0)
-                      Expanded(
-                        flex: a.badgeCount(b),
-                        child: Container(color: _badgeColors[b]!.$1),
-                      ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (final b in PriceBadge.values)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  _BadgeChip(badge: b),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      switch (b) {
-                        PriceBadge.goodDeal => '>10% below expected',
-                        PriceBadge.fair => 'within ±10%',
-                        PriceBadge.pricey => '>10% above expected',
-                      },
-                      style: AppText.caption,
-                    ),
-                  ),
-                  Text(
-                    '${a.badgeCount(b)} / $total',
-                    style: AppText.label,
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 2),
-          Text(
-            a.modelEffects.isEmpty
-                ? 'Too few rooms to train the model yet, so each room is '
-                      'compared with the median rent for its type.'
-                : 'Expected rent comes from a linear regression on room type, '
-                      'amenities, distance to campus and walk to the jeepney.',
-            style: AppText.caption,
-          ),
-          if (a.modelEffects.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text('What the model learned', style: AppText.label),
-            const SizedBox(height: 6),
-            for (final e in a.modelEffects)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(e.label, style: AppText.caption)),
-                    Text(
-                      '${e.pesos >= 0 ? '+' : '−'}'
-                      '${formatPeso(e.pesos.abs().round())}',
-                      style: AppText.label.copyWith(
-                        color: e.pesos >= 0
-                            ? AppColors.textPrimary
-                            : AppColors.available,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _BadgeChip extends StatelessWidget {
-  const _BadgeChip({required this.badge});
-
-  final PriceBadge badge;
-
-  @override
-  Widget build(BuildContext context) {
-    final (fg, bg) = _badgeColors[badge]!;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(badge.label, style: AppText.label.copyWith(color: fg)),
-    );
-  }
-}
-
-class _TopDealsCard extends StatelessWidget {
-  const _TopDealsCard({required this.analysis, required this.onOpenDorm});
-
-  final DormMarketAnalysis analysis;
-  final ValueChanged<Dorm> onOpenDorm;
-
-  @override
-  Widget build(BuildContext context) {
-    final deals = analysis.topDeals;
-    return _ChartCard(
-      title: 'Top deals',
-      subtitle: '${analysis.goodDealsWithVacancy} good '
-          '${_plural(analysis.goodDealsWithVacancy, 'deal')} with open slots',
-      padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
-      child: deals.isEmpty
-          ? const Padding(
-              padding: EdgeInsets.only(right: 8, bottom: 8),
-              child: _NoData('No open rooms are priced well below expected.'),
-            )
-          : Column(
-              children: [
-                for (final d in deals)
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => onOpenDorm(d.listing.dorm),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: AppColors.availableBg,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                '${(d.delta * 100).round()}%',
-                                style: AppText.label.copyWith(
-                                  color: AppColors.available,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    d.listing.dorm.name,
-                                    style: AppText.cardTitle.copyWith(
-                                      fontSize: 14,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    '${d.listing.roomType} · '
-                                    '${formatPeso(d.listing.price)} '
-                                    '(expected ${formatPeso(d.expected)})',
-                                    style: AppText.caption,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Icon(
-                              Icons.chevron_right_rounded,
-                              color: AppColors.textMuted,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-    );
-  }
-}
-
-// ============================================================
 // 3.5 KEY FINDINGS
 // ============================================================
 
@@ -1034,283 +750,6 @@ class _FindingsCard extends StatelessWidget {
                 ],
               ),
             ),
-        ],
-      ),
-    );
-  }
-}
-
-// ============================================================
-// SHARED PIECES
-// ============================================================
-
-final _cardDecoration = BoxDecoration(
-  color: AppColors.surface,
-  borderRadius: BorderRadius.circular(18),
-  border: Border.all(color: AppColors.border),
-);
-
-class _SectionHeading extends StatelessWidget {
-  const _SectionHeading({required this.title, required this.subtitle});
-
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 22, bottom: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: AppText.sectionTitle),
-          const SizedBox(height: 2),
-          Text(subtitle, style: AppText.caption),
-        ],
-      ),
-    );
-  }
-}
-
-class _ChartCard extends StatelessWidget {
-  const _ChartCard({
-    required this.title,
-    required this.subtitle,
-    required this.child,
-    this.padding = const EdgeInsets.all(16),
-  });
-
-  final String title;
-  final String subtitle;
-  final Widget child;
-  final EdgeInsets padding;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: padding,
-      decoration: _cardDecoration,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: AppText.cardTitle),
-          const SizedBox(height: 2),
-          Text(subtitle, style: AppText.caption),
-          const SizedBox(height: 14),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-/// Labelled horizontal bar that grows in when first shown.
-class _HBar extends StatelessWidget {
-  const _HBar({
-    required this.label,
-    required this.fraction,
-    required this.trailing,
-    this.icon,
-  });
-
-  final String label;
-  final double fraction;
-  final String trailing;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 96,
-            child: Row(
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 14, color: AppColors.green800),
-                  const SizedBox(width: 5),
-                ],
-                Expanded(
-                  child: Text(
-                    label,
-                    style: AppText.caption.copyWith(
-                      color: AppColors.textPrimary,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: Container(
-                height: 14,
-                color: AppColors.surfaceSoft,
-                alignment: Alignment.centerLeft,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: fraction),
-                  duration: const Duration(milliseconds: 600),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, f, _) => FractionallySizedBox(
-                    widthFactor: f.clamp(0.0, 1.0).toDouble(),
-                    heightFactor: 1,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.green700,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 36,
-            child: Text(
-              trailing,
-              textAlign: TextAlign.right,
-              style: AppText.label,
-              maxLines: 1,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _IconBadge extends StatelessWidget {
-  const _IconBadge({required this.icon});
-
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 28,
-      height: 28,
-      decoration: BoxDecoration(
-        color: AppColors.surfaceGreen,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Icon(icon, size: 16, color: AppColors.green700),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill({required this.text, required this.icon});
-
-  final String text;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceGreen,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: AppColors.green800),
-          const SizedBox(width: 5),
-          Text(text, style: AppText.label),
-        ],
-      ),
-    );
-  }
-}
-
-class _Legend extends StatelessWidget {
-  const _Legend({required this.color, required this.text});
-
-  final Color color;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 5),
-        Text(text, style: AppText.caption),
-      ],
-    );
-  }
-}
-
-class _NoData extends StatelessWidget {
-  const _NoData(this.message);
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) =>
-      Text(message, style: AppText.caption);
-}
-
-class _StateMessage extends StatelessWidget {
-  const _StateMessage({
-    required this.icon,
-    required this.title,
-    required this.body,
-    this.actionLabel,
-    this.onAction,
-  }) : loading = false;
-
-  const _StateMessage.loading()
-    : icon = Icons.hourglass_empty_rounded,
-      title = '',
-      body = '',
-      actionLabel = null,
-      onAction = null,
-      loading = true;
-
-  final IconData icon;
-  final String title;
-  final String body;
-  final String? actionLabel;
-  final VoidCallback? onAction;
-  final bool loading;
-
-  @override
-  Widget build(BuildContext context) {
-    if (loading) {
-      return const Padding(
-        padding: EdgeInsets.all(32),
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.green900),
-        ),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        children: [
-          Icon(icon, size: 48, color: AppColors.green500),
-          const SizedBox(height: 12),
-          Text(title, style: AppText.cardTitle, textAlign: TextAlign.center),
-          const SizedBox(height: 5),
-          Text(body, style: AppText.bodyText, textAlign: TextAlign.center),
-          if (actionLabel != null && onAction != null) ...[
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: onAction, child: Text(actionLabel!)),
-          ],
         ],
       ),
     );
