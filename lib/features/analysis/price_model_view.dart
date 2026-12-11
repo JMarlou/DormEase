@@ -486,89 +486,148 @@ class _BadgeChip extends StatelessWidget {
   }
 }
 
-class _TopDealsCard extends StatelessWidget {
+/// Collapsed: the top good deals that still have a slot.
+/// Tapped: every priced room, best value first — good, fair and pricey.
+class _TopDealsCard extends StatefulWidget {
   const _TopDealsCard({required this.analysis, required this.onOpenDorm});
 
   final PriceModelAnalysis analysis;
   final ValueChanged<Dorm> onOpenDorm;
 
   @override
+  State<_TopDealsCard> createState() => _TopDealsCardState();
+}
+
+class _TopDealsCardState extends State<_TopDealsCard> {
+  bool _expanded = false;
+
+  void _toggle() => setState(() => _expanded = !_expanded);
+
+  @override
   Widget build(BuildContext context) {
-    final deals = analysis.topDeals();
-    final open = analysis.goodDealsWithVacancy;
-    return AnalysisCard(
-      title: 'Top deals',
-      subtitle: '$open good ${pluralize(open, 'deal')} with open slots',
-      padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
-      child: deals.isEmpty
-          ? const Padding(
-              padding: EdgeInsets.only(right: 8, bottom: 8),
-              child: AnalysisNoData(
-                'No open rooms are priced well below expected.',
-              ),
-            )
-          : Column(
-              children: [
-                for (final d in deals)
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => onOpenDorm(d.listing.dorm),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 44,
-                              height: 44,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: AppColors.availableBg,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                '${(d.delta * 100).round()}%',
-                                style: AppText.label.copyWith(
-                                  color: AppColors.available,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    d.listing.dorm.name,
-                                    style: AppText.cardTitle.copyWith(
-                                      fontSize: 14,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    '${d.listing.roomType} · '
-                                    '${formatPeso(d.listing.price)} '
-                                    '(expected ${formatPeso(d.expected)})',
-                                    style: AppText.caption,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Icon(
-                              Icons.chevron_right_rounded,
-                              color: AppColors.textMuted,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+    final a = widget.analysis;
+    final total = a.fairPrices.length;
+    final open = a.goodDealsWithVacancy;
+    final rows = _expanded
+        ? ([...a.fairPrices]..sort((x, y) => x.delta.compareTo(y.delta)))
+        : a.topDeals();
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: _toggle,
+        child: AnalysisCard(
+          title: _expanded ? 'All rooms by value' : 'Top deals',
+          subtitle: _expanded
+              ? '$total ${pluralize(total, 'room')} · biggest discount first'
+              : '$open good ${pluralize(open, 'deal')} with open slots · '
+                    'tap to see all',
+          padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (rows.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(right: 8, bottom: 8),
+                  child: AnalysisNoData(
+                    'No open rooms are priced well below expected.',
                   ),
-              ],
-            ),
+                )
+              else
+                for (final f in rows)
+                  _DealRow(
+                    fair: f,
+                    onTap: () => widget.onOpenDorm(f.listing.dorm),
+                  ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _toggle,
+                  icon: Icon(
+                    _expanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                  ),
+                  label: Text(
+                    _expanded
+                        ? 'Show top deals only'
+                        : 'See all $total ${pluralize(total, 'room')}',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One room: % vs expected (coloured by badge), dorm, type, listed vs expected.
+class _DealRow extends StatelessWidget {
+  const _DealRow({required this.fair, required this.onTap});
+
+  final FairPrice fair;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (fg, bg) = _badgeColors[fair.badge]!;
+    final pct = (fair.delta * 100).round();
+    final l = fair.listing;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: bg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${pct > 0 ? '+' : ''}$pct%',
+                  style: AppText.label.copyWith(color: fg),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l.dorm.name,
+                      style: AppText.cardTitle.copyWith(fontSize: 14),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      '${l.roomType} · ${formatPeso(l.price)} '
+                      '(expected ${formatPeso(fair.expected)})'
+                      '${l.isVacant ? '' : ' · full'}',
+                      style: AppText.caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
