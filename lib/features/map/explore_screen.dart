@@ -11,6 +11,9 @@ import 'package:dormease/providers/dorm_provider.dart';
 import 'package:dormease/providers/favorite_provider.dart';
 import 'package:dormease/features/dorm_details/dorm_details_screen.dart';
 import 'package:dormease/features/analysis/analysis_view.dart';
+import 'package:dormease/features/analysis/dorm_market_analysis.dart';
+import 'package:dormease/features/analysis/location_insights.dart';
+import 'package:dormease/features/search/near_filter.dart';
 
 class ExploreScreen extends StatefulWidget {
   final String initialSearchQuery;
@@ -51,6 +54,27 @@ class _ExploreScreenState extends State<ExploreScreen>
   /// Listings (map + cards) or Analysis (market snapshot of the same results).
   bool _showAnalysis = false;
 
+  /// The student's "near…" picks and value sort.
+  NearFilter _near = const NearFilter();
+
+  // Derived from dormProvider.dorms; rebuilt only when that list changes.
+  List<Dorm>? _derivedFor;
+  LocationIndex _locations = LocationIndex.build(const []);
+  Map<String, FairPrice> _bestDeals = const {};
+
+  void _refreshDerived() {
+    final all = dormProvider.dorms;
+    if (identical(all, _derivedFor)) return;
+    _derivedFor = all;
+    _locations = LocationIndex.build(all);
+    // Value is judged against the whole market, not just the filtered list.
+    _bestDeals = DormMarketAnalysis.from(
+      all,
+      campusLatitude: _campusLocation.latitude,
+      campusLongitude: _campusLocation.longitude,
+    ).bestDealByDorm;
+  }
+
   String? _lastFittedMapKey;
   Object? _selectedDormId;
   bool _mapReady = false;
@@ -86,6 +110,7 @@ class _ExploreScreenState extends State<ExploreScreen>
   // ------------------------------------------------------------
 
   List<Dorm> get _filteredDorms {
+    _refreshDerived();
     final query = _searchController.text.trim().toLowerCase();
     final category = _categories[_selectedCategory];
 
@@ -100,9 +125,22 @@ class _ExploreScreenState extends State<ExploreScreen>
           dorm.category == category ||
           dorm.rooms.any((room) => room.roomType == category);
 
-      return matchesSearch && matchesCategory;
+      return matchesSearch &&
+          matchesCategory &&
+          _near.matches(_locations[dorm.id]);
     }).toList()
       ..sort((a, b) {
+        if (_near.bestValueFirst) {
+          // Biggest discount vs expected rent first; unjudged dorms last.
+          final da = _bestDeals[a.id]?.delta;
+          final db = _bestDeals[b.id]?.delta;
+          if (da != null || db != null) {
+            if (da == null) return 1;
+            if (db == null) return -1;
+            final byValue = da.compareTo(db);
+            if (byValue != 0) return byValue;
+          }
+        }
         // Dorms without a price go last instead of sorting first as ₱0.
         if (a.hasPrice != b.hasPrice) return a.hasPrice ? -1 : 1;
         return a.price.compareTo(b.price);
@@ -351,6 +389,8 @@ class _ExploreScreenState extends State<ExploreScreen>
                         ),
                         if (_showAnalysis) ...[
                           _buildCategories(),
+                          const SizedBox(height: 10),
+                          _buildNearRow(),
                           const SizedBox(height: 16),
                           AnalysisView(
                             dorms: dorms,
@@ -367,6 +407,8 @@ class _ExploreScreenState extends State<ExploreScreen>
                         _buildListingsHeader(dorms.length),
                         const SizedBox(height: 12),
                         _buildCategories(),
+                        const SizedBox(height: 10),
+                        _buildNearRow(),
                         const SizedBox(height: 12),
                         if (dormProvider.isLoading && dorms.isEmpty)
                           _buildLoading()
@@ -382,11 +424,23 @@ class _ExploreScreenState extends State<ExploreScreen>
                                 () => GlobalKey(),
                               ),
                               padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                              child: DormCard(
-                                dorm: dorm,
-                                isFavorite: favoriteProvider.isFavorite(dorm.id),
-                                onFavorite: () => favoriteProvider.toggle(dorm),
-                                onTap: () => _showDormDetails(dorm),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  DormCard(
+                                    dorm: dorm,
+                                    isFavorite:
+                                        favoriteProvider.isFavorite(dorm.id),
+                                    onFavorite: () =>
+                                        favoriteProvider.toggle(dorm),
+                                    onTap: () => _showDormDetails(dorm),
+                                  ),
+                                  DormInsightStrip(
+                                    filter: _near,
+                                    deal: _bestDeals[dorm.id],
+                                    location: _locations[dorm.id],
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -760,6 +814,86 @@ TileLayer(
   // LISTINGS HEADER
   // ------------------------------------------------------------
 
+  Future<void> _openNearSheet() async {
+    final next = await showNearFilterSheet(context, _near);
+    if (next == null || !mounted) return;
+    setState(() => _near = next);
+  }
+
+  String get _nearSummary {
+    final parts = <String>[
+      if (_near.places.isNotEmpty)
+        '${_near.places.map((p) => p.label.split(' ').first).join(', ')} '
+            '≤${_near.maxWalkMinutes} min walk',
+      if (_near.destination != null)
+        '${_near.destination!.label} ≤${_near.maxCommuteMinutes} min',
+      if (_near.bestValueFirst) 'best value first',
+    ];
+    return parts.isEmpty ? 'Near…  jeepney, laundry, food' : parts.join(' · ');
+  }
+
+  /// Opens the "near…" sheet; shows a one-line summary when active.
+  Widget _buildNearRow() {
+    final active = _near.activeCount > 0;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Material(
+        color: active ? AppColors.surfaceGreen : Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: _openNearSheet,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: active ? AppColors.green700 : AppColors.border,
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.near_me_outlined,
+                  size: 18,
+                  color: active ? AppColors.green900 : AppColors.textSecondary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    _nearSummary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: active
+                        ? AppText.label
+                        : AppText.caption.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                  ),
+                ),
+                if (active)
+                  GestureDetector(
+                    onTap: () => setState(() => _near = const NearFilter()),
+                    child: const Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: AppColors.green900,
+                    ),
+                  )
+                else
+                  const Icon(
+                    Icons.tune_rounded,
+                    size: 18,
+                    color: AppColors.textSecondary,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildViewToggle() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -940,6 +1074,7 @@ TileLayer(
               _searchController.clear();
               setState(() {
                 _selectedCategory = 0;
+                _near = const NearFilter();
               });
             },
             child: const Text('Clear filters'),

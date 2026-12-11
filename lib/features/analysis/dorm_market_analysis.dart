@@ -1,6 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:dormease/core/models/dorm_model.dart';
+import 'package:dormease/features/analysis/location_insights.dart';
+import 'package:dormease/features/analysis/ml/linear_regression.dart';
+import 'package:dormease/features/analysis/ml/rent_model.dart';
 
 // Port of the "DormEase Analytics Tab" notebook (Fundamentals of Data
 // Science, CS-3202) to Dart, so the app computes the same numbers live from
@@ -27,6 +30,7 @@ class RoomListing {
     required this.vacantSlots,
     required this.amenities,
     required this.distanceM,
+    this.jeepStopMeters,
   });
 
   final Dorm dorm;
@@ -39,6 +43,17 @@ class RoomListing {
 
   /// Straight-line distance to campus; null when the dorm has no coordinates.
   final double? distanceM;
+
+  /// Straight-line distance to the nearest stop on the jeepney route.
+  final double? jeepStopMeters;
+
+  RentModelInput get modelInput => RentModelInput(
+    roomType: roomType,
+    amenityCount: amenities.length,
+    campusMeters: distanceM,
+    jeepStopMeters: jeepStopMeters,
+    price: price,
+  );
 
   bool get hasPrice => price > 0;
   bool get isVacant => vacantSlots > 0;
@@ -135,6 +150,8 @@ class DormMarketAnalysis {
     required this.medianRentByAmenityCount,
     required this.fairPrices,
     required this.modelRSquared,
+    required this.modelCv,
+    required this.modelEffects,
     required this.topDeals,
     required this.findings,
   });
@@ -158,6 +175,8 @@ class DormMarketAnalysis {
     medianRentByAmenityCount: {},
     fairPrices: [],
     modelRSquared: null,
+    modelCv: null,
+    modelEffects: [],
     topDeals: [],
     findings: [],
   );
@@ -187,6 +206,23 @@ class DormMarketAnalysis {
   // 3.4 Fair price
   final List<FairPrice> fairPrices;
   final double? modelRSquared;
+
+  /// 5-fold cross-validated accuracy (null when too few rooms to fit).
+  final RegressionMetrics? modelCv;
+
+  /// What the model learned, biggest effects first.
+  final List<RentEffect> modelEffects;
+
+  /// Best-priced room (lowest listed-vs-expected) for each dorm.
+  Map<String, FairPrice> get bestDealByDorm {
+    final out = <String, FairPrice>{};
+    for (final f in fairPrices) {
+      final id = f.listing.dorm.id;
+      final cur = out[id];
+      if (cur == null || f.delta < cur.delta) out[id] = f;
+    }
+    return out;
+  }
   final List<FairPrice> topDeals;
 
   // 3.5 Summary
@@ -279,9 +315,9 @@ class DormMarketAnalysis {
     ]..sort((a, b) => a.median.compareTo(b.median));
 
     // ---- 3.4 fair price ----
-    final model = _FairPriceModel.fit(priced);
+    final model = RentModel.fit([for (final r in priced) r.modelInput]);
     final fairPrices = [
-      for (final r in priced) _badge(r, model.predict(r)),
+      for (final r in priced) _badge(r, model.predict(r.modelInput)),
     ];
     final topDeals =
         fairPrices
@@ -314,7 +350,9 @@ class DormMarketAnalysis {
         for (final e in pricesByAmenityCount.entries) e.key: _median(e.value),
       },
       fairPrices: fairPrices,
-      modelRSquared: model.rSquared,
+      modelRSquared: model.fitMetrics?.rSquared.clamp(0.0, 1.0).toDouble(),
+      modelCv: model.cvMetrics,
+      modelEffects: model.effects,
       topDeals: topDeals.take(5).toList(),
       findings: const [],
     );
@@ -392,6 +430,8 @@ class DormMarketAnalysis {
       medianRentByAmenityCount: medianRentByAmenityCount,
       fairPrices: fairPrices,
       modelRSquared: modelRSquared,
+      modelCv: modelCv,
+      modelEffects: modelEffects,
       topDeals: topDeals,
       findings: out,
     );
@@ -410,6 +450,7 @@ class DormMarketAnalysis {
     final rows = <RoomListing>[];
     for (final dorm in dorms) {
       final distance = _distance(dorm, campusLat, campusLon);
+      final jeep = DormLocationInsights.forDorm(dorm, pois: const [])?.metersToStop;
       if (dorm.rooms.isEmpty) {
         rows.add(
           RoomListing(
@@ -421,6 +462,7 @@ class DormMarketAnalysis {
                 : (dorm.roomsLeft > 0 ? dorm.roomsLeft : 1),
             amenities: _cleanAmenities(dorm.amenities),
             distanceM: distance,
+            jeepStopMeters: jeep,
           ),
         );
         continue;
@@ -434,6 +476,7 @@ class DormMarketAnalysis {
             vacantSlots: room.availableSlots,
             amenities: _cleanAmenities(room.amenities),
             distanceM: distance,
+            jeepStopMeters: jeep,
           ),
         );
       }
@@ -536,154 +579,6 @@ class DormMarketAnalysis {
           ? PriceBadge.pricey
           : PriceBadge.fair,
     );
-  }
-}
-
-// ============================================================
-// FAIR-PRICE MODEL (notebook 3.4)
-// ============================================================
-
-/// Linear estimate of rent from room type (one-hot), distance (km) and
-/// amenity count, fit by least squares. Falls back to the median rent of the
-/// room type when there are too few rooms to fit reliably.
-class _FairPriceModel {
-  const _FairPriceModel._({
-    required List<String> types,
-    required List<double>? coef,
-    required Map<String, int> typeMedian,
-    required double meanKm,
-    this.rSquared,
-  }) : _types = types,
-       _coef = coef,
-       _typeMedian = typeMedian,
-       _meanKm = meanKm;
-
-  final List<String> _types; // one-hot columns (baseline type excluded)
-  final List<double>? _coef; // [intercept, ...types, distanceKm, amenities]
-  final Map<String, int> _typeMedian;
-  final double _meanKm; // stands in for unknown distances
-  final double? rSquared;
-
-  static const _minRoomsPerFeature = 3;
-
-  factory _FairPriceModel.fit(List<RoomListing> rooms) {
-    final byType = <String, List<int>>{};
-    for (final r in rooms) {
-      byType.putIfAbsent(r.roomType, () => []).add(r.price);
-    }
-    final typeMedian = {
-      for (final e in byType.entries)
-        e.key: DormMarketAnalysis._median(e.value),
-    };
-
-    // Baseline = most common type; the others become dummy columns.
-    final types = byType.keys.toList()
-      ..sort((a, b) => byType[b]!.length.compareTo(byType[a]!.length));
-    final dummies = types.skip(1).toList();
-    final p = 1 + dummies.length + 2;
-
-    final known = [
-      for (final r in rooms)
-        if (r.distanceM != null) r.distanceM!,
-    ];
-    final meanKm = known.isEmpty
-        ? 0.0
-        : known.reduce((a, b) => a + b) / known.length / 1000;
-
-    List<double>? coef;
-    if (rooms.length >= p * _minRoomsPerFeature) {
-      List<double> features(RoomListing r) => [
-        1,
-        for (final t in dummies) r.roomType == t ? 1 : 0,
-        r.distanceM == null ? meanKm : r.distanceM! / 1000,
-        r.amenities.length.toDouble(),
-      ];
-
-      // Normal equations (XᵀX + λI)β = Xᵀy, tiny ridge for stability.
-      final xtx = List.generate(p, (_) => List.filled(p, 0.0));
-      final xty = List.filled(p, 0.0);
-      for (final r in rooms) {
-        final f = features(r);
-        for (var i = 0; i < p; i++) {
-          xty[i] += f[i] * r.price;
-          for (var j = 0; j < p; j++) {
-            xtx[i][j] += f[i] * f[j];
-          }
-        }
-      }
-      for (var i = 1; i < p; i++) {
-        xtx[i][i] += 1e-6;
-      }
-      coef = _solve(xtx, xty); // null if singular -> type-median fallback
-    }
-
-    final draft = _FairPriceModel._(
-      types: dummies,
-      coef: coef,
-      typeMedian: typeMedian,
-      meanKm: meanKm,
-    );
-    return _FairPriceModel._(
-      types: dummies,
-      coef: coef,
-      typeMedian: typeMedian,
-      meanKm: meanKm,
-      rSquared: draft._rSquared(rooms),
-    );
-  }
-
-  int predict(RoomListing r) {
-    final c = _coef;
-    if (c == null) return _typeMedian[r.roomType] ?? r.price;
-    var y = c[0];
-    for (var i = 0; i < _types.length; i++) {
-      if (r.roomType == _types[i]) y += c[1 + i];
-    }
-    final km = r.distanceM == null ? _meanKm : r.distanceM! / 1000;
-    y += c[1 + _types.length] * km;
-    y += c[2 + _types.length] * r.amenities.length;
-    return math.max(0, y.round());
-  }
-
-  /// Share of rent variation the model explains (notebook: ~78%).
-  double? _rSquared(List<RoomListing> rooms) {
-    if (rooms.length < 3) return null;
-    final mean = rooms.fold<double>(0, (s, r) => s + r.price) / rooms.length;
-    var ssRes = 0.0, ssTot = 0.0;
-    for (final r in rooms) {
-      final res = (r.price - predict(r)).toDouble();
-      final dev = r.price - mean;
-      ssRes += res * res;
-      ssTot += dev * dev;
-    }
-    if (ssTot == 0) return null;
-    return (1 - ssRes / ssTot).clamp(0.0, 1.0).toDouble();
-  }
-
-  /// Gaussian elimination with partial pivoting. Returns null if singular.
-  static List<double>? _solve(List<List<double>> a, List<double> b) {
-    final n = b.length;
-    final m = [
-      for (var i = 0; i < n; i++) [...a[i], b[i]],
-    ];
-    for (var col = 0; col < n; col++) {
-      var pivot = col;
-      for (var row = col + 1; row < n; row++) {
-        if (m[row][col].abs() > m[pivot][col].abs()) pivot = row;
-      }
-      if (m[pivot][col].abs() < 1e-12) return null;
-      final tmp = m[col];
-      m[col] = m[pivot];
-      m[pivot] = tmp;
-      for (var row = 0; row < n; row++) {
-        if (row == col) continue;
-        final factor = m[row][col] / m[col][col];
-        for (var k = col; k <= n; k++) {
-          m[row][k] -= factor * m[col][k];
-        }
-      }
-    }
-    return [for (var i = 0; i < n; i++) m[i][n] / m[i][i]];
   }
 }
 

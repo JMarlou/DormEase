@@ -792,10 +792,14 @@ class _FairPriceCard extends StatelessWidget {
     final a = analysis;
     final total = a.fairPrices.length;
     final r2 = a.modelRSquared;
+    final cv = a.modelCv;
 
     return _ChartCard(
       title: 'Price badges',
-      subtitle: r2 == null
+      subtitle: cv != null
+          ? 'Predicts unseen rooms within ±${formatPeso(cv.mae.round())} on '
+                'average (5-fold CV)'
+          : r2 == null
           ? 'Compared with the typical rent for the room type'
           : 'Model explains ${(r2 * 100).round()}% of rent variation',
       child: Column(
@@ -844,10 +848,36 @@ class _FairPriceCard extends StatelessWidget {
             ),
           const SizedBox(height: 2),
           Text(
-            'Expected rent is estimated from room type, distance to campus and '
-            'number of amenities.',
+            a.modelEffects.isEmpty
+                ? 'Too few rooms to train the model yet, so each room is '
+                      'compared with the median rent for its type.'
+                : 'Expected rent comes from a linear regression on room type, '
+                      'amenities, distance to campus and walk to the jeepney.',
             style: AppText.caption,
           ),
+          if (a.modelEffects.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('What the model learned', style: AppText.label),
+            const SizedBox(height: 6),
+            for (final e in a.modelEffects)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(e.label, style: AppText.caption)),
+                    Text(
+                      '${e.pesos >= 0 ? '+' : '−'}'
+                      '${formatPeso(e.pesos.abs().round())}',
+                      style: AppText.label.copyWith(
+                        color: e.pesos >= 0
+                            ? AppColors.textPrimary
+                            : AppColors.available,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ],
       ),
     );
