@@ -10,6 +10,7 @@ import 'package:dormease/features/widgets/dorm_card.dart';
 import 'package:dormease/providers/dorm_provider.dart';
 import 'package:dormease/providers/favorite_provider.dart';
 import 'package:dormease/features/dorm_details/dorm_details_screen.dart';
+import 'package:dormease/features/analysis/analysis_view.dart';
 
 class ExploreScreen extends StatefulWidget {
   final String initialSearchQuery;
@@ -46,6 +47,9 @@ class _ExploreScreenState extends State<ExploreScreen>
   ];
 
   int _selectedCategory = 0;
+
+  /// Listings (map + cards) or Analysis (market snapshot of the same results).
+  bool _showAnalysis = false;
 
   String? _lastFittedMapKey;
   Object? _selectedDormId;
@@ -134,6 +138,8 @@ class _ExploreScreenState extends State<ExploreScreen>
           dorm: dorm,
           onViewOnMap: () {
             Navigator.pop(context);
+            // Opened from Analysis: bring the (hidden) map back first.
+            if (_showAnalysis) _setAnalysis(false);
 
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (mounted) {
@@ -322,7 +328,9 @@ class _ExploreScreenState extends State<ExploreScreen>
                 // map and dorm listings scroll below them.
                 _buildHeader(),
                 _buildSearchBar(),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
+                _buildViewToggle(),
+                const SizedBox(height: 12),
                 Expanded(
                   child: RefreshIndicator(
                     color: AppColors.green900,
@@ -335,7 +343,24 @@ class _ExploreScreenState extends State<ExploreScreen>
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.only(bottom: 24),
                       children: [
-                        _buildMap(dorms),
+                        // Kept mounted (just hidden) in Analysis mode so the
+                        // map controller and camera survive the toggle.
+                        Offstage(
+                          offstage: _showAnalysis,
+                          child: _buildMap(dorms),
+                        ),
+                        if (_showAnalysis) ...[
+                          _buildCategories(),
+                          const SizedBox(height: 16),
+                          AnalysisView(
+                            dorms: dorms,
+                            isLoading: dormProvider.isLoading,
+                            errorMessage: dormProvider.errorMessage,
+                            onRetry: dormProvider.load,
+                            onOpenDorm: _showDormDetails,
+                            filterLabel: _analysisFilterLabel,
+                          ),
+                        ] else ...[
                         const SizedBox(height: 16),
                         _buildListingsHeader(dorms.length),
                         const SizedBox(height: 12),
@@ -363,6 +388,7 @@ class _ExploreScreenState extends State<ExploreScreen>
                               ),
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),
@@ -732,6 +758,58 @@ TileLayer(
   // LISTINGS HEADER
   // ------------------------------------------------------------
 
+  Widget _buildViewToggle() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceSoft,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          children: [
+            _ViewToggleOption(
+              icon: Icons.map_outlined,
+              label: 'Listings',
+              selected: !_showAnalysis,
+              onTap: () => _setAnalysis(false),
+            ),
+            _ViewToggleOption(
+              icon: Icons.insights_rounded,
+              label: 'Analysis',
+              selected: _showAnalysis,
+              onTap: () => _setAnalysis(true),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _setAnalysis(bool value) {
+    if (_showAnalysis == value) return;
+    setState(() => _showAnalysis = value);
+    if (_listingsScrollController.hasClients) {
+      _listingsScrollController.jumpTo(0);
+    }
+  }
+
+  /// Describes the active search + category so the snapshot says what it covers.
+  String? get _analysisFilterLabel {
+    final query = _searchController.text.trim();
+    final parts = <String>[
+      if (_selectedCategory != 0) _categories[_selectedCategory],
+      if (query.isNotEmpty) '"$query"',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  // ------------------------------------------------------------
+  // LISTINGS HEADER
+  // ------------------------------------------------------------
+
   Widget _buildListingsHeader(int count) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -865,6 +943,65 @@ TileLayer(
             child: const Text('Clear filters'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------
+// VIEW TOGGLE OPTION
+// ------------------------------------------------------------
+
+class _ViewToggleOption extends StatelessWidget {
+  const _ViewToggleOption({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? AppColors.green900 : AppColors.textSecondary;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? Colors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+              boxShadow: selected
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x14000000),
+                        blurRadius: 6,
+                        offset: Offset(0, 2),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 17, color: color),
+                const SizedBox(width: 6),
+                Text(label, style: AppText.label.copyWith(color: color)),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
