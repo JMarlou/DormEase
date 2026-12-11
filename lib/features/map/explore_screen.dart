@@ -359,6 +359,8 @@ class _ExploreScreenState extends State<ExploreScreen>
                             onRetry: dormProvider.load,
                             onOpenDorm: _showDormDetails,
                             filterLabel: _analysisFilterLabel,
+                            campusLatitude: _campusLocation.latitude,
+                            campusLongitude: _campusLocation.longitude,
                           ),
                         ] else ...[
                         const SizedBox(height: 16),
